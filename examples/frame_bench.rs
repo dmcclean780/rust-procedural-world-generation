@@ -49,7 +49,7 @@ fn run(mut w: World<Element>) -> Timings {
         w.cull_chunks(tx, ty, view.width_tiles, view.height_tiles, view.buffer_chunks);
         w.update();
         let mid = Instant::now();
-        std::hint::black_box(view.render_rgba(&w));
+        std::hint::black_box(view.render_tiles(&w));
         t.sim.push(mid - start);
         t.render.push(mid.elapsed());
     }

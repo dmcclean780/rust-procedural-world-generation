@@ -235,14 +235,7 @@ impl<T: Tile> App<T> {
             _ => self.last_mouse_pos = None,
         }
 
-        if let Some(texture) = &self.viewport.texture {
-            ui.painter().image(
-                texture.id(),
-                rect,
-                egui::Rect::from_min_max(egui::Pos2::new(0.0, 0.0), egui::Pos2::new(1.0, 1.0)),
-                egui::Color32::WHITE,
-            );
-        }
+        self.viewport.paint(ui, rect);
     }
 }
 
