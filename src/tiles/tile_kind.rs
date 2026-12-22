@@ -23,8 +23,8 @@ impl TileKind {
         &self,
     ) -> &'static [fn(usize, usize, &Chunk, &[&Chunk]) -> Action] {
         match self {
-            TileKind::GameOfLife => &[/*GameOfLife::death_rule*/],
-            TileKind::Empty => &[/*GameOfLife::birth_rule*/],
+            TileKind::GameOfLife => &[GameOfLife::death_rule],
+            TileKind::Empty => &[GameOfLife::birth_rule],
             TileKind::Sand => &[Powder::fall_down_rule, Powder::fall_diagonal_rule],
             TileKind::Stone => &[],
 
