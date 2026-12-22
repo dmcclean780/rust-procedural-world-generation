@@ -24,4 +24,5 @@ impl Material for Alcohol {
     ];
     /// Runnier than water: spreads 7 tiles a tick.
     const VISCOSITY: Option<u8> = Some(8);
+    const PERMEABILITY: u8 = 255;
 }

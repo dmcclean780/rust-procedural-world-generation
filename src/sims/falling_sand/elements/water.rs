@@ -17,4 +17,6 @@ impl Material for Water {
     const RULES: &'static [Rule<Element>] =
         &[powder::fall_down, powder::fall_diagonal, liquid::flow];
     const VISCOSITY: Option<u8> = Some(10);
+    /// Slightly resists gas bubbling through.
+    const PERMEABILITY: u8 = 220;
 }

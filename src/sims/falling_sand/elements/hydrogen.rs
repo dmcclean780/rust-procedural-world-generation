@@ -1,0 +1,18 @@
+use super::Material;
+use crate::{
+    engine::Rule,
+    sims::falling_sand::{Element, behaviours::gas},
+};
+
+/// The lightest gas: rises through steam as well as air.
+pub struct Hydrogen;
+
+impl Material for Hydrogen {
+    const LABEL: &'static str = "Hydrogen";
+    const RGBA: [u8; 4] = [235, 225, 255, 255];
+    const DENSITY: u8 = 10;
+    const RULES: &'static [Rule<Element>] = &[gas::rise_up, gas::rise_diagonal, gas::spread];
+    /// Runnier than steam: spreads 8 tiles a tick.
+    const VISCOSITY: Option<u8> = Some(7);
+    const PERMEABILITY: u8 = 255;
+}

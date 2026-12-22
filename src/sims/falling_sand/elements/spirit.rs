@@ -17,4 +17,5 @@ impl Material for Spirit {
     const RULES: &'static [Rule<Element>] =
         &[powder::fall_down, powder::fall_diagonal, liquid::flow];
     const VISCOSITY: Option<u8> = Some(9);
+    const PERMEABILITY: u8 = 255;
 }

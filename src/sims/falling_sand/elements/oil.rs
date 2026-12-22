@@ -18,4 +18,6 @@ impl Material for Oil {
         &[powder::fall_down, powder::fall_diagonal, liquid::flow];
     /// Thicker than water: spreads 3 tiles a tick instead of 5.
     const VISCOSITY: Option<u8> = Some(12);
+    /// Thick: gas bubbles through slowly.
+    const PERMEABILITY: u8 = 150;
 }

@@ -42,11 +42,19 @@ macro_rules! elements {
                     $(Element::$name => <elements::$name as Material>::VISCOSITY),+
                 }
             }
+
+            fn material_permeability(self) -> u8 {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::PERMEABILITY),+
+                }
+            }
         }
     };
 }
 
-elements!(Empty, Sand, Stone, Water, Oil, Alcohol, Spirit);
+elements!(
+    Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen
+);
 
 impl Tile for Element {
     const EMPTY: Self = Element::Empty;
@@ -68,6 +76,10 @@ impl Tile for Element {
     fn density(self) -> u8 {
         self.material_density()
     }
+
+    fn permeability(self) -> u8 {
+        self.material_permeability()
+    }
 }
 
 #[cfg(test)]
@@ -82,7 +94,7 @@ mod tests {
         assert_eq!(
             labels,
             [
-                "Empty", "Sand", "Stone", "Water", "Oil", "Alcohol", "Spirit"
+                "Empty", "Sand", "Stone", "Water", "Oil", "Alcohol", "Spirit", "Steam", "Hydrogen"
             ]
         );
         let tiles: Vec<_> = Element::PALETTE.iter().map(|&(tile, _)| tile).collect();
@@ -95,7 +107,9 @@ mod tests {
                 Element::Water,
                 Element::Oil,
                 Element::Alcohol,
-                Element::Spirit
+                Element::Spirit,
+                Element::Steam,
+                Element::Hydrogen
             ]
         );
     }
@@ -123,8 +137,10 @@ mod tests {
     }
 
     #[test]
-    fn densities_order_empty_alcohol_oil_spirit_water_sand_stone() {
+    fn densities_order_gases_below_empty_then_liquids_and_solids() {
         let d: Vec<u8> = [
+            Element::Hydrogen,
+            Element::Steam,
             Element::Empty,
             Element::Alcohol,
             Element::Oil,
@@ -136,7 +152,103 @@ mod tests {
         .iter()
         .map(|e| e.density())
         .collect();
-        assert_eq!(d, [0, 70, 80, 85, 100, 160, 255]);
+        assert_eq!(d, [10, 30, 50, 70, 80, 85, 100, 160, 255]);
+    }
+
+    #[test]
+    fn gases_pass_freely_through_fluids_slowly_through_sand_and_never_through_stone() {
+        use Element::*;
+        let p: Vec<u8> = [
+            Empty, Steam, Hydrogen, Alcohol, Spirit, Water, Oil, Sand, Stone,
+        ]
+        .iter()
+        .map(|e| e.permeability())
+        .collect();
+        assert_eq!(p, [255, 255, 255, 255, 255, 220, 150, 40, 0]);
+    }
+
+    /// A 1-wide shaft at x = 3 closed by a stone lid at y = 3, floor at y = 10, holding
+    /// `cells` as (y, element), after 300 ticks.
+    fn settle_in_closed_shaft(cells: &[(isize, Element)]) -> World<Element> {
+        let mut w: World<Element> = World::new(8, 8, 1, 2).with_seed(3);
+        for x in 0..8 {
+            w.set_tile(x, 10, Element::Stone);
+        }
+        for y in 3..10 {
+            w.set_tile(2, y, Element::Stone);
+            w.set_tile(4, y, Element::Stone);
+        }
+        w.set_tile(3, 3, Element::Stone);
+        for &(y, e) in cells {
+            w.set_tile(3, y, e);
+        }
+        for _ in 0..300 {
+            w.update();
+        }
+        w
+    }
+
+    fn column(w: &World<Element>, ys: std::ops::RangeInclusive<isize>) -> Vec<Element> {
+        ys.map(|y| w.tile(3, y).unwrap()).collect()
+    }
+
+    #[test]
+    fn steam_bubbles_up_through_water() {
+        use Element::*;
+        let w =
+            settle_in_closed_shaft(&[(9, Steam), (5, Water), (6, Water), (7, Water), (8, Water)]);
+        assert_eq!(
+            column(&w, 4..=9),
+            [Steam, Empty, Water, Water, Water, Water]
+        );
+    }
+
+    #[test]
+    fn hydrogen_rises_above_steam() {
+        use Element::*;
+        let w = settle_in_closed_shaft(&[(9, Hydrogen), (8, Steam), (7, Steam), (6, Steam)]);
+        assert_eq!(
+            column(&w, 4..=9),
+            [Hydrogen, Steam, Steam, Steam, Empty, Empty]
+        );
+    }
+
+    #[test]
+    fn steam_seeps_up_through_sand_but_not_stone() {
+        use Element::*;
+        let sand = settle_in_closed_shaft(&[(9, Steam), (8, Sand)]);
+        assert_eq!(
+            column(&sand, 8..=9),
+            [Empty, Sand],
+            "steam got above the sand"
+        );
+        let stone = settle_in_closed_shaft(&[(9, Steam), (8, Stone)]);
+        assert_eq!(column(&stone, 8..=9), [Stone, Steam], "stone held it down");
+    }
+
+    #[test]
+    fn gases_are_conserved() {
+        let mut w: World<Element> = World::new(4, 4, 4, 4).with_seed(10);
+        let mut rng = StdRng::seed_from_u64(23);
+        for y in 0..16 {
+            for x in 0..16 {
+                let e = match rng.random_range(0..10) {
+                    0..=1 => Element::Steam,
+                    2..=3 => Element::Hydrogen,
+                    4..=5 => Element::Water,
+                    6 => Element::Sand,
+                    7 => Element::Stone,
+                    _ => Element::Empty,
+                };
+                w.set_tile(x, y, e);
+            }
+        }
+        let gases = |w: &World<Element>| (count(w, Element::Steam), count(w, Element::Hydrogen));
+        let start = gases(&w);
+        for _ in 0..200 {
+            w.update();
+            assert_eq!(gases(&w), start);
+        }
     }
 
     #[test]

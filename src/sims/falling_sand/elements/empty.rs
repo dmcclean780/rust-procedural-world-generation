@@ -6,6 +6,8 @@ pub struct Empty;
 impl Material for Empty {
     const LABEL: &'static str = "Empty";
     const RGBA: [u8; 4] = [0, 0, 0, 255];
-    const DENSITY: u8 = 0;
+    /// Above the gases, so they rise through it.
+    const DENSITY: u8 = 50;
+    const PERMEABILITY: u8 = 255;
     const RULES: &'static [Rule<Element>] = &[];
 }
