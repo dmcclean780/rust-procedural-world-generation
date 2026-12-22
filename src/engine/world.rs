@@ -274,86 +274,86 @@ fn within(coord: ChunkCoord, (min, max): (ChunkCoord, ChunkCoord)) -> bool {
 mod tests {
     use super::*;
     use crate::engine::{neighborhood::Neighborhood, Action, Rule};
-    use crate::sims::falling_sand::SandTile;
+    use crate::sims::falling_sand::Element;
     use rand::Rng;
 
-    fn world(chunk_size: usize, chunks: i32) -> World<SandTile> {
+    fn world(chunk_size: usize, chunks: i32) -> World<Element> {
         World::new(chunk_size, chunk_size, chunks, chunks)
     }
 
-    fn set(w: &mut World<SandTile>, x: isize, y: isize, tile: SandTile) {
+    fn set(w: &mut World<Element>, x: isize, y: isize, tile: Element) {
         w.set_tile(x, y, tile);
     }
 
-    fn get(w: &World<SandTile>, x: isize, y: isize) -> SandTile {
+    fn get(w: &World<Element>, x: isize, y: isize) -> Element {
         w.tile(x, y).expect("tile should be loaded")
     }
     #[test]
     fn sand_falls_one_tile_per_update() {
         let mut w = world(4, 2);
-        set(&mut w, 1, 0, SandTile::Sand);
+        set(&mut w, 1, 0, Element::Sand);
         w.update();
-        assert_eq!(get(&w, 1, 0), SandTile::Empty);
-        assert_eq!(get(&w, 1, 1), SandTile::Sand);
+        assert_eq!(get(&w, 1, 0), Element::Empty);
+        assert_eq!(get(&w, 1, 1), Element::Sand);
     }
 
     #[test]
     fn sand_falls_across_chunk_boundary() {
         let mut w = world(4, 2);
-        set(&mut w, 1, 3, SandTile::Sand);
+        set(&mut w, 1, 3, Element::Sand);
         w.update();
-        assert_eq!(get(&w, 1, 3), SandTile::Empty);
-        assert_eq!(get(&w, 1, 4), SandTile::Sand);
+        assert_eq!(get(&w, 1, 3), Element::Empty);
+        assert_eq!(get(&w, 1, 4), Element::Sand);
     }
 
     #[test]
     fn sand_slides_diagonally_off_stone() {
         let mut w = world(4, 2);
-        set(&mut w, 2, 1, SandTile::Sand);
-        set(&mut w, 2, 2, SandTile::Stone);
+        set(&mut w, 2, 1, Element::Sand);
+        set(&mut w, 2, 2, Element::Stone);
         w.update();
-        assert_eq!(get(&w, 2, 1), SandTile::Empty);
-        let left = get(&w, 1, 2) == SandTile::Sand;
-        let right = get(&w, 3, 2) == SandTile::Sand;
+        assert_eq!(get(&w, 2, 1), Element::Empty);
+        let left = get(&w, 1, 2) == Element::Sand;
+        let right = get(&w, 3, 2) == Element::Sand;
         assert!(left ^ right, "sand should land on exactly one diagonal");
     }
 
     #[test]
     fn sand_rests_when_below_and_diagonals_blocked() {
         let mut w = world(4, 2);
-        set(&mut w, 2, 1, SandTile::Sand);
+        set(&mut w, 2, 1, Element::Sand);
         for x in 1..=3 {
-            set(&mut w, x, 2, SandTile::Stone);
+            set(&mut w, x, 2, Element::Stone);
         }
         w.update();
-        assert_eq!(get(&w, 2, 1), SandTile::Sand);
+        assert_eq!(get(&w, 2, 1), Element::Sand);
     }
 
     #[test]
     fn tile_access_uses_floor_coordinates_and_unloaded_is_none() {
         let mut w = world(4, 1);
         w.get_or_create_chunk(-1, -1);
-        set(&mut w, -1, -1, SandTile::Stone);
-        assert_eq!(w.get(&(-1, -1)).unwrap().tiles[15], SandTile::Stone);
-        assert_eq!(w.tile(-1, -1), Some(SandTile::Stone));
+        set(&mut w, -1, -1, Element::Stone);
+        assert_eq!(w.get(&(-1, -1)).unwrap().tiles[15], Element::Stone);
+        assert_eq!(w.tile(-1, -1), Some(Element::Stone));
         assert_eq!(w.tile(100, 0), None);
-        set(&mut w, 100, 0, SandTile::Stone); // ignored: chunk not loaded
+        set(&mut w, 100, 0, Element::Stone); // ignored: chunk not loaded
         assert_eq!(w.tile(100, 0), None);
     }
 
     /// A pile of sand dropped onto a stone peg, so many grains must choose a diagonal.
-    fn sand_pile(seed: u64) -> World<SandTile> {
+    fn sand_pile(seed: u64) -> World<Element> {
         let mut w = world(8, 2).with_seed(seed);
-        set(&mut w, 8, 12, SandTile::Stone);
+        set(&mut w, 8, 12, Element::Stone);
         for x in 4..12 {
             for y in 0..6 {
-                set(&mut w, x, y, SandTile::Sand);
+                set(&mut w, x, y, Element::Sand);
             }
         }
         w
     }
 
-    fn snapshot(w: &World<SandTile>) -> Vec<Option<SandTile>> {
+    fn snapshot(w: &World<Element>) -> Vec<Option<Element>> {
         (-8..24).flat_map(|y| (-8..24).map(move |x| (x, y))).map(|(x, y)| w.tile(x, y)).collect()
     }
 
@@ -377,11 +377,11 @@ mod tests {
         assert_ne!(snapshot(&a), snapshot(&b));
     }
 
-    fn dirty_count(w: &World<SandTile>) -> usize {
+    fn dirty_count(w: &World<Element>) -> usize {
         w.iter().filter(|(_, chunk)| chunk.is_dirty()).count()
     }
 
-    fn settle(w: &mut World<SandTile>) {
+    fn settle(w: &mut World<Element>) {
         for _ in 0..20 {
             w.update();
         }
@@ -391,11 +391,11 @@ mod tests {
     fn settled_world_has_no_dirty_chunks() {
         let mut w = world(4, 2);
         for x in -4..12 {
-            set(&mut w, x, 7, SandTile::Stone);
+            set(&mut w, x, 7, Element::Stone);
         }
-        set(&mut w, 1, 0, SandTile::Sand);
+        set(&mut w, 1, 0, Element::Sand);
         settle(&mut w);
-        assert_eq!(get(&w, 1, 6), SandTile::Sand);
+        assert_eq!(get(&w, 1, 6), Element::Sand);
         assert_eq!(dirty_count(&w), 0);
     }
 
@@ -403,14 +403,14 @@ mod tests {
     fn change_at_chunk_edge_wakes_the_neighbour() {
         let mut w = world(4, 2);
         for x in 0..=2 {
-            set(&mut w, x, 4, SandTile::Stone); // floor is in chunk (0, 1)
+            set(&mut w, x, 4, Element::Stone); // floor is in chunk (0, 1)
         }
-        set(&mut w, 1, 3, SandTile::Sand); // grain rests in chunk (0, 0)
+        set(&mut w, 1, 3, Element::Sand); // grain rests in chunk (0, 0)
         settle(&mut w);
         assert_eq!(dirty_count(&w), 0);
-        set(&mut w, 1, 4, SandTile::Empty); // remove support from the chunk below
+        set(&mut w, 1, 4, Element::Empty); // remove support from the chunk below
         w.update();
-        assert_eq!(get(&w, 1, 4), SandTile::Sand);
+        assert_eq!(get(&w, 1, 4), Element::Sand);
     }
 
     /// Two distinguishable movers: `Faller` drops straight down, `Slider` drops down-left.
@@ -461,18 +461,18 @@ mod tests {
         for y in 0..12 {
             for x in 0..16 {
                 let tile = match rng.random_range(0..10) {
-                    0..=3 => SandTile::Sand,
-                    4 => SandTile::Stone,
-                    _ => SandTile::Empty,
+                    0..=3 => Element::Sand,
+                    4 => Element::Stone,
+                    _ => Element::Empty,
                 };
                 set(&mut w, x, y, tile);
             }
         }
         for x in -4..20 {
-            set(&mut w, x, 15, SandTile::Stone);
+            set(&mut w, x, 15, Element::Stone);
         }
-        let count = |w: &World<SandTile>| {
-            w.iter().flat_map(|(_, c)| c.tiles.iter()).filter(|&&t| t == SandTile::Sand).count()
+        let count = |w: &World<Element>| {
+            w.iter().flat_map(|(_, c)| c.tiles.iter()).filter(|&&t| t == Element::Sand).count()
         };
         let before = count(&w);
         for _ in 0..200 {
@@ -523,7 +523,7 @@ mod tests {
     fn update_creates_neighbours_around_dirty_chunks() {
         let mut w = world(4, 1);
         assert_eq!(dirty_count(&w), 0, "an empty world starts at rest");
-        set(&mut w, 1, 1, SandTile::Sand);
+        set(&mut w, 1, 1, Element::Sand);
         w.update();
         for dy in -1..=1 {
             for dx in -1..=1 {

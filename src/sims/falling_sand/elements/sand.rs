@@ -1,0 +1,13 @@
+use super::Material;
+use crate::{
+    engine::Rule,
+    sims::falling_sand::{behaviours::powder, Element},
+};
+
+pub struct Sand;
+
+impl Material for Sand {
+    const LABEL: &'static str = "Sand";
+    const RGBA: [u8; 4] = [194, 178, 128, 255];
+    const RULES: &'static [Rule<Element>] = &[powder::fall_down, powder::fall_diagonal];
+}

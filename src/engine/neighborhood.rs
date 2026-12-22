@@ -49,19 +49,19 @@ impl<'a, T: Tile> Neighborhood<'a, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sims::falling_sand::SandTile;
+    use crate::sims::falling_sand::Element;
 
-    fn chunk(x: i32, y: i32) -> Chunk<SandTile> {
+    fn chunk(x: i32, y: i32) -> Chunk<Element> {
         Chunk::new(4, 4, x, y)
     }
 
     /// Every chunk in the 3x3 block around (0, 0).
-    fn all_chunks() -> Vec<Chunk<SandTile>> {
+    fn all_chunks() -> Vec<Chunk<Element>> {
         (-1..=1).flat_map(|y| (-1..=1).map(move |x| chunk(x, y))).collect()
     }
 
-    fn grid(chunks: &[Chunk<SandTile>]) -> ChunkGrid<'_, SandTile> {
-        let mut g: ChunkGrid<SandTile> = [None; 9];
+    fn grid(chunks: &[Chunk<Element>]) -> ChunkGrid<'_, Element> {
+        let mut g: ChunkGrid<Element> = [None; 9];
         for c in chunks {
             g[((c.y + 1) * 3 + (c.x + 1)) as usize] = Some(c);
         }
@@ -100,14 +100,14 @@ mod tests {
     #[test]
     fn get_reads_tiles_in_centre_and_neighbours() {
         let mut chunks = all_chunks();
-        chunks[4].tiles[5] = SandTile::Sand; // centre (1, 1)
-        chunks[7].tiles[1] = SandTile::Stone; // chunk (0, 1), local (1, 0)
+        chunks[4].tiles[5] = Element::Sand; // centre (1, 1)
+        chunks[7].tiles[1] = Element::Stone; // chunk (0, 1), local (1, 0)
         let g = grid(&chunks);
         let n = Neighborhood::new(&g, 1, 1);
-        assert_eq!(n.tile(), SandTile::Sand);
-        assert_eq!(n.get(0, 0), Some(SandTile::Sand));
-        assert_eq!(n.get(0, 3), Some(SandTile::Stone));
-        assert_eq!(n.get(1, 0), Some(SandTile::Empty));
+        assert_eq!(n.tile(), Element::Sand);
+        assert_eq!(n.get(0, 0), Some(Element::Sand));
+        assert_eq!(n.get(0, 3), Some(Element::Stone));
+        assert_eq!(n.get(1, 0), Some(Element::Empty));
     }
 
     #[test]

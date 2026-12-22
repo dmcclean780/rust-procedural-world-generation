@@ -236,18 +236,18 @@ impl<T: Tile> App<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sims::falling_sand::SandTile;
+    use crate::sims::falling_sand::Element;
     use egui_kittest::{kittest::Queryable, Harness};
 
     /// A 2x2-chunk world of 8x8 tiles shown 2px per tile in a 32x16px viewport.
-    fn small_app() -> App<SandTile> {
+    fn small_app() -> App<Element> {
         App::new(Viewport::new(32, 16, 2, 1), World::new(8, 8, 2, 2).with_seed(1))
     }
 
-    fn harness(app: App<SandTile>) -> Harness<'static, App<SandTile>> {
+    fn harness(app: App<Element>) -> Harness<'static, App<Element>> {
         Harness::builder()
             .with_size(Vec2::new(800.0, 300.0))
-            .build_ui_state(|ui, app: &mut App<SandTile>| app.show(ui), app)
+            .build_ui_state(|ui, app: &mut App<Element>| app.show(ui), app)
     }
 
     #[test]
@@ -273,16 +273,16 @@ mod tests {
     #[test]
     fn paint_line_stamps_brush_along_the_line() {
         let mut app = small_app();
-        app.brush_element = SandTile::Stone;
+        app.brush_element = Element::Stone;
         // pixels (2,2) -> (8,2) are tiles (1,1) -> (4,1); brush 3 covers rows 0..=2
         app.paint_line(Pos2::new(2.0, 2.0), Pos2::new(8.0, 2.0), 3);
         for x in 0..=5 {
             for y in 0..=2 {
-                assert_eq!(app.world.tile(x, y), Some(SandTile::Stone), "tile ({x},{y})");
+                assert_eq!(app.world.tile(x, y), Some(Element::Stone), "tile ({x},{y})");
             }
         }
-        assert_eq!(app.world.tile(6, 1), Some(SandTile::Empty));
-        assert_eq!(app.world.tile(1, 3), Some(SandTile::Empty));
+        assert_eq!(app.world.tile(6, 1), Some(Element::Empty));
+        assert_eq!(app.world.tile(1, 3), Some(Element::Empty));
     }
 
     #[test]
@@ -291,8 +291,8 @@ mod tests {
         app.world.get_or_create_chunk(-1, 0);
         app.viewport.offset_x = -4; // two tiles left of the origin
         app.paint_line(Pos2::new(0.5, 0.0), Pos2::new(0.5, 0.0), 1);
-        assert_eq!(app.world.tile(-2, 0), Some(SandTile::Sand));
-        assert_eq!(app.world.tile(-1, 0), Some(SandTile::Empty));
+        assert_eq!(app.world.tile(-2, 0), Some(Element::Sand));
+        assert_eq!(app.world.tile(-1, 0), Some(Element::Empty));
     }
 
     #[test]
@@ -306,14 +306,14 @@ mod tests {
 
     #[test]
     fn pan_does_not_panic_when_view_is_larger_than_world() {
-        let mut app = App::new(Viewport::new(64, 64, 2, 1), World::<SandTile>::new(8, 8, 1, 1));
+        let mut app = App::new(Viewport::new(64, 64, 2, 1), World::<Element>::new(8, 8, 1, 1));
         app.move_viewport(Vec2::new(-10.0, -10.0));
         assert_eq!((app.viewport.offset_x, app.viewport.offset_y), (0, 0));
     }
 
     #[test]
     fn pan_without_loaded_chunks_is_ignored() {
-        let mut app = App::new(Viewport::new(32, 16, 2, 1), World::<SandTile>::new(8, 8, 0, 0));
+        let mut app = App::new(Viewport::new(32, 16, 2, 1), World::<Element>::new(8, 8, 0, 0));
         app.move_viewport(Vec2::new(-10.0, -10.0));
         assert_eq!((app.viewport.offset_x, app.viewport.offset_y), (0, 0));
     }
@@ -334,13 +334,13 @@ mod tests {
     fn step_button_advances_a_paused_world() {
         let mut app = small_app();
         app.simulation_running = false;
-        app.world.set_tile(1, 0, SandTile::Sand);
+        app.world.set_tile(1, 0, Element::Sand);
         let mut h = harness(app);
         h.run_steps(1);
-        assert_eq!(h.state().world.tile(1, 0), Some(SandTile::Sand), "paused: no update");
+        assert_eq!(h.state().world.tile(1, 0), Some(Element::Sand), "paused: no update");
         h.get_by_label("Step Simulation").click();
         h.run_steps(2);
-        assert_eq!(h.state().world.tile(1, 1), Some(SandTile::Sand));
+        assert_eq!(h.state().world.tile(1, 1), Some(Element::Sand));
     }
 
     #[test]
@@ -363,23 +363,23 @@ mod tests {
         h.run_steps(2);
         h.get_by_label("Stone").click();
         h.run_steps(2);
-        assert_eq!(h.state().brush_element, SandTile::Stone);
+        assert_eq!(h.state().brush_element, Element::Stone);
     }
 
     #[test]
     fn running_app_advances_world_each_frame() {
         let mut app = small_app();
-        app.world.set_tile(1, 0, SandTile::Sand);
+        app.world.set_tile(1, 0, Element::Sand);
         let mut h = harness(app);
         h.run_steps(3);
         let frames = h.state().current_frame as isize;
         assert!(frames >= 3);
         // at top speed the grain falls one tile per frame
-        assert_eq!(h.state().world.tile(1, frames), Some(SandTile::Sand));
+        assert_eq!(h.state().world.tile(1, frames), Some(Element::Sand));
     }
 
     /// Press `button` at `from`, move to `to`, release.
-    fn drag(h: &mut Harness<'static, App<SandTile>>, button: egui::PointerButton, from: Pos2, to: Pos2) {
+    fn drag(h: &mut Harness<'static, App<Element>>, button: egui::PointerButton, from: Pos2, to: Pos2) {
         let press = |pos, pressed| egui::Event::PointerButton {
             pos,
             button,
@@ -397,7 +397,7 @@ mod tests {
         h.run_steps(1);
     }
 
-    fn viewport_origin(h: &Harness<'static, App<SandTile>>) -> Pos2 {
+    fn viewport_origin(h: &Harness<'static, App<Element>>) -> Pos2 {
         h.get_by_label("World view").rect().min
     }
 
@@ -406,13 +406,13 @@ mod tests {
         let mut app = small_app();
         app.simulation_running = false;
         app.brush_size = 1;
-        app.brush_element = SandTile::Stone;
+        app.brush_element = Element::Stone;
         let mut h = harness(app);
         h.run_steps(1);
         let origin = viewport_origin(&h);
         drag(&mut h, egui::PointerButton::Primary, origin + Vec2::new(1.0, 5.0), origin + Vec2::new(13.0, 5.0));
         let painted: Vec<isize> =
-            (0..8).filter(|&x| h.state().world.tile(x, 2) == Some(SandTile::Stone)).collect();
+            (0..8).filter(|&x| h.state().world.tile(x, 2) == Some(Element::Stone)).collect();
         assert_eq!(painted, (0..=6).collect::<Vec<_>>());
         assert_eq!(h.state().last_mouse_pos, None, "stroke ends on release");
     }
@@ -426,6 +426,6 @@ mod tests {
         let origin = viewport_origin(&h);
         drag(&mut h, egui::PointerButton::Secondary, origin + Vec2::new(10.0, 10.0), origin + Vec2::new(10.0, 2.0));
         assert_eq!(h.state().viewport.offset_y, 8);
-        assert_eq!(h.state().world.tile(5, 5), Some(SandTile::Empty), "panning must not paint");
+        assert_eq!(h.state().world.tile(5, 5), Some(Element::Empty), "panning must not paint");
     }
 }

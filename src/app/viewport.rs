@@ -105,22 +105,22 @@ fn shade(rgba: [u8; 4], x: isize, y: isize) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sims::falling_sand::SandTile;
+    use crate::sims::falling_sand::Element;
 
-    fn rgb_row(viewport: &Viewport, world: &World<SandTile>) -> Vec<[u8; 3]> {
+    fn rgb_row(viewport: &Viewport, world: &World<Element>) -> Vec<[u8; 3]> {
         let buffer = viewport.render_rgba(world);
         (0..viewport.width_pixels).map(|x| [buffer[x * 4], buffer[x * 4 + 1], buffer[x * 4 + 2]]).collect()
     }
 
     #[test]
     fn negative_offset_renders_each_tile_exactly_scale_pixels_wide() {
-        let mut world: World<SandTile> = World::new(4, 4, 1, 1);
+        let mut world: World<Element> = World::new(4, 4, 1, 1);
         world.get_or_create_chunk(-1, 0);
-        world.set_tile(-1, 0, SandTile::Stone);
+        world.set_tile(-1, 0, Element::Stone);
         let mut viewport = Viewport::new(8, 4, 4, 0);
         viewport.offset_x = -4;
-        let stone = &SandTile::Stone.rgba()[..3];
-        let empty = &SandTile::Empty.rgba()[..3];
+        let stone = &Element::Stone.rgba()[..3];
+        let empty = &Element::Empty.rgba()[..3];
         let row = rgb_row(&viewport, &world);
         for (x, px) in row.iter().enumerate() {
             let expected = if x < 4 { stone } else { empty };
