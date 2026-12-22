@@ -1,10 +1,12 @@
 mod empty;
 mod sand;
 mod stone;
+mod water;
 
 pub use empty::Empty;
 pub use sand::Sand;
 pub use stone::Stone;
+pub use water::Water;
 
 use super::Element;
 use crate::engine::Rule;
@@ -15,4 +17,6 @@ pub trait Material {
     const RGBA: [u8; 4];
     /// Tried in order each tick; the first that acts wins.
     const RULES: &'static [Rule<Element>];
+    /// Liquid thickness (see `Tile::viscosity`); None for anything that isn't a liquid.
+    const VISCOSITY: Option<u8> = None;
 }

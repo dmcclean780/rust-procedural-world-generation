@@ -1,0 +1,18 @@
+use super::Material;
+use crate::{
+    engine::Rule,
+    sims::falling_sand::{
+        behaviours::{liquid, powder},
+        Element,
+    },
+};
+
+pub struct Water;
+
+impl Material for Water {
+    const LABEL: &'static str = "Water";
+    const RGBA: [u8; 4] = [40, 100, 220, 255];
+    /// Falls and slides like a powder; spreads sideways only when it can't fall.
+    const RULES: &'static [Rule<Element>] = &[powder::fall_down, powder::fall_diagonal, liquid::flow];
+    const VISCOSITY: Option<u8> = Some(10);
+}
