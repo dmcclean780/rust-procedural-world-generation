@@ -2,7 +2,7 @@ use eframe::egui;
 use rust_procedural_world_generation::{
     app::{frame_timer::FrameTimer, viewport::Viewport},
     engine::{
-        grid_math::{div_floor, euclidean_mod, plot_line},
+        grid_math::plot_line,
         world::ChunkList,
     },
     tiles::tile_kind::TileKind,
@@ -240,10 +240,10 @@ impl MyApp {
                     let chunk_h = self.chunks.chunk_height;
 
                     // Use floor division to handle negative coordinates correctly
-                    let chunk_x = div_floor(world_x, chunk_w as isize);
-                    let chunk_y = div_floor(world_y, chunk_h as isize);
-                    let local_x = euclidean_mod(world_x, chunk_w);
-                    let local_y = euclidean_mod(world_y, chunk_h);
+                    let chunk_x = world_x.div_euclid(chunk_w as isize);
+                    let chunk_y = world_y.div_euclid(chunk_h as isize);
+                    let local_x = world_x.rem_euclid(chunk_w as isize) as usize;
+                    let local_y = world_y.rem_euclid(chunk_h as isize) as usize;
 
                     if let Some(chunk) = self
                         .chunks

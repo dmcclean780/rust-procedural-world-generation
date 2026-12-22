@@ -1,6 +1,6 @@
 use egui::{ColorImage, TextureHandle, TextureOptions};
 
-use crate::{engine::world::ChunkList, colors::COLORS_RGBA, tiles::tile_kind::TileKind, engine::grid_math::{div_floor, euclidean_mod}};
+use crate::{engine::world::ChunkList, colors::COLORS_RGBA, tiles::tile_kind::TileKind};
 
 pub struct Viewport {
     pub width_pixels: usize,
@@ -63,12 +63,12 @@ impl Viewport {
                 let world_tile_y = (pixel_y as isize + self.offset_y) / scale;
 
                 // Determine which chunk this tile belongs to
-                let chunk_x = div_floor(world_tile_x, chunk_w as isize);
-                let chunk_y = div_floor(world_tile_y, chunk_h as isize);
+                let chunk_x = world_tile_x.div_euclid(chunk_w as isize);
+                let chunk_y = world_tile_y.div_euclid(chunk_h as isize);
 
                 // Local coordinates inside the chunk
-                let local_x = euclidean_mod(world_tile_x, chunk_w);
-                let local_y = euclidean_mod(world_tile_y, chunk_h);
+                let local_x = world_tile_x.rem_euclid(chunk_w as isize) as usize;
+                let local_y = world_tile_y.rem_euclid(chunk_h as isize) as usize;
 
                 let tile = alive_chunks
                     .get(&(chunk_x as i32, chunk_y as i32))
