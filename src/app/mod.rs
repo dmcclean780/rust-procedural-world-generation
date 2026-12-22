@@ -22,6 +22,12 @@ pub fn run<T: Tile>() -> eframe::Result<()> {
     )
 }
 
+/// Whether the simulation steps on `frame` at `speed` (1 = every 100th frame, 100 = every frame).
+fn update_due(speed: u8, frame: u64) -> bool {
+    let interval = 101 - speed.clamp(1, 100) as u64;
+    frame.is_multiple_of(interval)
+}
+
 pub struct App<T: Tile> {
     viewport: Viewport,
     world: World<T>,
@@ -104,12 +110,7 @@ impl<T: Tile> eframe::App for App<T> {
 
 impl<T: Tile> App<T> {
     fn should_update(&self) -> bool {
-        let speed = self.simulation_speed.clamp(0, 99);
-
-        // Compute the interval: higher speed = smaller interval
-        let interval = 101 - speed; // Maps 1-100 to 100-1
-        // Update every `interval` frames
-        self.simulation_running && self.current_frame.is_multiple_of(interval as u64)
+        self.simulation_running && update_due(self.simulation_speed, self.current_frame)
     }
 
     fn tile_kind_selector(&mut self, ui: &mut egui::Ui) {
@@ -270,5 +271,21 @@ impl<T: Tile> App<T> {
                 egui::Color32::WHITE,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn top_speed_updates_every_frame() {
+        assert!((0..10).all(|frame| update_due(100, frame)));
+    }
+
+    #[test]
+    fn lowest_speed_updates_every_hundredth_frame() {
+        let due: Vec<u64> = (0..250).filter(|&f| update_due(1, f)).collect();
+        assert_eq!(due, vec![0, 100, 200]);
     }
 }
