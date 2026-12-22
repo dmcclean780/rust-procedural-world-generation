@@ -2,12 +2,8 @@
 pub enum Colors {
     Black = 0,
     Green = 1,
-    Red = 2,
-    Blue = 3,
-    Yellow = 4,
-    White = 5,
-    Sand = 6,
-    Stone = 7,
+    Sand = 2,
+    Stone = 3,
     // add more if needed
 }
 
@@ -29,13 +25,9 @@ impl Colors {
 }
 
 // Precomputed RGBA table
-pub const COLORS_RGBA: [[u8; 4]; 8] = [
+pub const COLORS_RGBA: [[u8; 4]; 4] = [
     [0, 0, 0, 255],       // Black
     [0, 255, 0, 255],     // Green
-    [255, 0, 0, 255],     // Red
-    [0, 0, 255, 255],     // Blue
-    [255, 255, 0, 255],   // Yellow
-    [255, 255, 255, 255], // White
     [194, 178, 128, 255], // Sand
     [128, 128, 128, 255], // Stone
 ];
