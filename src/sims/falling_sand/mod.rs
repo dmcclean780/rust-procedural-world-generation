@@ -53,7 +53,7 @@ macro_rules! elements {
 }
 
 elements!(
-    Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen
+    Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen, Acid, WeakAcid
 );
 
 impl Tile for Element {
@@ -94,7 +94,17 @@ mod tests {
         assert_eq!(
             labels,
             [
-                "Empty", "Sand", "Stone", "Water", "Oil", "Alcohol", "Spirit", "Steam", "Hydrogen"
+                "Empty",
+                "Sand",
+                "Stone",
+                "Water",
+                "Oil",
+                "Alcohol",
+                "Spirit",
+                "Steam",
+                "Hydrogen",
+                "Acid",
+                "Weak Acid"
             ]
         );
         let tiles: Vec<_> = Element::PALETTE.iter().map(|&(tile, _)| tile).collect();
@@ -109,7 +119,9 @@ mod tests {
                 Element::Alcohol,
                 Element::Spirit,
                 Element::Steam,
-                Element::Hydrogen
+                Element::Hydrogen,
+                Element::Acid,
+                Element::WeakAcid
             ]
         );
     }
@@ -146,25 +158,27 @@ mod tests {
             Element::Oil,
             Element::Spirit,
             Element::Water,
+            Element::WeakAcid,
+            Element::Acid,
             Element::Sand,
             Element::Stone,
         ]
         .iter()
         .map(|e| e.density())
         .collect();
-        assert_eq!(d, [10, 30, 50, 70, 80, 85, 100, 160, 255]);
+        assert_eq!(d, [10, 30, 50, 70, 80, 85, 100, 110, 120, 160, 255]);
     }
 
     #[test]
     fn gases_pass_freely_through_fluids_slowly_through_sand_and_never_through_stone() {
         use Element::*;
         let p: Vec<u8> = [
-            Empty, Steam, Hydrogen, Alcohol, Spirit, Water, Oil, Sand, Stone,
+            Empty, Steam, Hydrogen, Alcohol, Spirit, Water, WeakAcid, Acid, Oil, Sand, Stone,
         ]
         .iter()
         .map(|e| e.permeability())
         .collect();
-        assert_eq!(p, [255, 255, 255, 255, 255, 220, 150, 40, 0]);
+        assert_eq!(p, [255, 255, 255, 255, 255, 220, 220, 220, 150, 40, 0]);
     }
 
     /// A 1-wide shaft at x = 3 closed by a stone lid at y = 3, floor at y = 10, holding
@@ -372,6 +386,83 @@ mod tests {
             assert_eq!(liquids(&w), start);
         }
         assert!(count(&w, Element::Spirit) > 0, "some mixing happened");
+    }
+
+    /// A stone basin (floor y = 10..=12, walls x = 0 and 11) with each `(rows, liquid)`
+    /// filling those rows of its interior x 1..=10. The world grows chunks on demand, so it
+    /// needs real walls; the floor is thick so acid can't drain the basin by eating through.
+    fn basin(seed: u64, fill: &[(std::ops::RangeInclusive<isize>, Element)]) -> World<Element> {
+        let mut w: World<Element> = World::new(8, 8, 2, 2).with_seed(seed);
+        for x in 0..=11 {
+            for y in 10..=12 {
+                w.set_tile(x, y, Element::Stone);
+            }
+        }
+        for y in 0..10 {
+            w.set_tile(0, y, Element::Stone);
+            w.set_tile(11, y, Element::Stone);
+        }
+        for (ys, liquid) in fill {
+            for y in ys.clone() {
+                for x in 1..=10 {
+                    w.set_tile(x, y, *liquid);
+                }
+            }
+        }
+        w
+    }
+
+    #[test]
+    fn acid_eats_stone_into_hydrogen() {
+        let mut w = basin(6, &[(9..=9, Element::Acid)]);
+        let (stone, acid) = (count(&w, Element::Stone), count(&w, Element::Acid));
+        for _ in 0..300 {
+            w.update();
+            let eaten = stone - count(&w, Element::Stone);
+            assert_eq!(acid - count(&w, Element::Acid), eaten, "one acid per stone");
+            assert_eq!(count(&w, Element::Hydrogen), eaten, "each stone fizzed");
+        }
+        assert!(count(&w, Element::Hydrogen) > 0, "some stone was eaten");
+    }
+
+    #[test]
+    fn water_on_acid_dilutes_it_into_weak_acid() {
+        let mut w = basin(7, &[(9..=9, Element::Acid), (6..=8, Element::Water)]);
+        let (stone, acid, water) = (
+            count(&w, Element::Stone),
+            count(&w, Element::Acid),
+            count(&w, Element::Water),
+        );
+        for _ in 0..200 {
+            w.update();
+            // only dilution uses water: one acid and one water make two weak acid
+            let diluted = water - count(&w, Element::Water);
+            let strong_ate = acid - count(&w, Element::Acid) - diluted;
+            let weak_ate = 2 * diluted - count(&w, Element::WeakAcid);
+            let stone_lost = stone - count(&w, Element::Stone);
+            assert_eq!(
+                strong_ate + weak_ate,
+                stone_lost,
+                "every acid loss is accounted for"
+            );
+            assert_eq!(count(&w, Element::Hydrogen), stone_lost);
+        }
+        // weak acid (110) settles between acid (120) and water (100), so only a layer dilutes
+        assert!(count(&w, Element::WeakAcid) > 0, "some acid diluted");
+    }
+
+    #[test]
+    fn weak_acid_eats_stone_slower_than_acid() {
+        let eaten = |e: Element| {
+            let mut w = basin(6, &[(9..=9, e)]);
+            let stone = count(&w, Element::Stone);
+            for _ in 0..100 {
+                w.update();
+            }
+            stone - count(&w, Element::Stone)
+        };
+        let (strong, weak) = (eaten(Element::Acid), eaten(Element::WeakAcid));
+        assert!(weak > 0 && weak < strong, "weak {weak}, strong {strong}");
     }
 
     #[test]

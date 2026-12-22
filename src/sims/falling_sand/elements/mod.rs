@@ -1,3 +1,4 @@
+mod acid;
 mod alcohol;
 mod empty;
 mod hydrogen;
@@ -7,7 +8,9 @@ mod spirit;
 mod steam;
 mod stone;
 mod water;
+mod weak_acid;
 
+pub use acid::Acid;
 pub use alcohol::Alcohol;
 pub use empty::Empty;
 pub use hydrogen::Hydrogen;
@@ -17,6 +20,7 @@ pub use spirit::Spirit;
 pub use steam::Steam;
 pub use stone::Stone;
 pub use water::Water;
+pub use weak_acid::WeakAcid;
 
 use super::Element;
 use crate::engine::Rule;
