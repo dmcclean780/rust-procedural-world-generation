@@ -65,9 +65,23 @@ mod tests {
         }
     }
 
-    /// Chunks of `width` x 4 at the given chunk x coordinates (row 0).
+    /// Chunks of `width` x 4 at the given chunk x coordinates (row 0), each with a wall
+    /// floor along y = 2 for the liquid at y = 1 to rest on.
     fn row_of_chunks(width: usize, xs: &[i32]) -> Vec<Chunk<T>> {
-        xs.iter().map(|&x| Chunk::new(width, 4, x, 0)).collect()
+        xs.iter()
+            .map(|&x| {
+                let mut c = Chunk::new(width, 4, x, 0);
+                c.tiles[2 * width..3 * width].fill(T::Wall);
+                c
+            })
+            .collect()
+    }
+
+    /// Set the floor tile (y = 2) under centre-chunk column x.
+    fn floor(mut chunks: Vec<Chunk<T>>, x: usize, tile: T) -> Vec<Chunk<T>> {
+        let w = chunks[0].width;
+        chunks[0].tiles[2 * w + x] = tile;
+        chunks
     }
 
     fn grid(chunks: &[Chunk<T>]) -> ChunkGrid<'_, T> {
@@ -113,6 +127,12 @@ mod tests {
     fn jumps_to_farthest_empty_within_spread_on_either_side() {
         let c = with(row_of_chunks(8, &[0]), &[(4, T::Liquid)]);
         assert_eq!(outcomes(&c, 4), vec![swap(-3), swap(3)]);
+    }
+
+    #[test]
+    fn a_wall_stops_flow_even_with_open_floor_beyond_it() {
+        let c = floor(with(row_of_chunks(8, &[0]), &[(4, T::Liquid), (6, T::Wall)]), 7, T::Empty);
+        assert_eq!(outcomes(&c, 4), vec![swap(-3), swap(1)]);
     }
 
     #[test]
