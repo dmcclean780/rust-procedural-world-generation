@@ -22,10 +22,21 @@ pub fn run<T: Tile>() -> eframe::Result<()> {
     )
 }
 
-/// Whether the simulation steps on `frame` at `speed` (1 = every 100th frame, 100 = every frame).
-fn update_due(speed: u8, frame: u64) -> bool {
-    let interval = 101 - speed.clamp(1, 100) as u64;
-    frame.is_multiple_of(interval)
+/// Simulation ticks per second at speed 100; speed scales this linearly (speed 1 = 0.6/s).
+const TICKS_PER_SECOND_AT_FULL_SPEED: f32 = 60.0;
+/// Catch-up limit, so one slow frame can't snowball into ever slower frames.
+const MAX_TICKS_PER_FRAME: u32 = 4;
+
+/// How many ticks `accumulated` seconds buy at `speed`, and the seconds left over.
+/// Beyond the catch-up limit the backlog is dropped rather than carried forward.
+fn ticks_due(accumulated: f32, speed: u8) -> (u32, f32) {
+    let rate = TICKS_PER_SECOND_AT_FULL_SPEED * speed.clamp(1, 100) as f32 / 100.0;
+    // The epsilon absorbs float error, e.g. (1/60 s) * 60 landing just below 1.0.
+    let ticks = (accumulated * rate + 1e-4).floor() as u32;
+    if ticks > MAX_TICKS_PER_FRAME {
+        return (MAX_TICKS_PER_FRAME, 0.0);
+    }
+    (ticks, (accumulated - ticks as f32 / rate).max(0.0))
 }
 
 pub struct App<T: Tile> {
@@ -33,7 +44,8 @@ pub struct App<T: Tile> {
     world: World<T>,
     simulation_running: bool,
     simulation_speed: u8,
-    current_frame: u64,
+    /// Seconds of simulation time not yet spent on ticks.
+    tick_accumulator: f32,
     frame_timer: FrameTimer,
     brush_size: usize,
     brush_element: T,
@@ -75,7 +87,7 @@ impl<T: Tile> App<T> {
             world,
             simulation_running: true,
             simulation_speed: 100,
-            current_frame: 0,
+            tick_accumulator: 0.0,
             frame_timer: FrameTimer::new(),
             brush_size: 3,
             brush_element: T::DEFAULT_BRUSH,
@@ -88,7 +100,8 @@ impl<T: Tile> App<T> {
         let ctx = ui.ctx().clone();
         self.viewport.init_texture(&ctx);
 
-        self.update_if_needed();
+        let ticks = self.ticks_this_frame(ui.input(|i| i.stable_dt));
+        self.advance(ticks);
 
         egui::Panel::left("side_panel")
             .exact_size(300.0)
@@ -113,12 +126,17 @@ impl<T: Tile> App<T> {
 
         ctx.request_repaint();
 
-        self.current_frame = self.current_frame.wrapping_add(1);
         self.frame_timer.tick();
     }
 
-    fn should_update(&self) -> bool {
-        self.simulation_running && update_due(self.simulation_speed, self.current_frame)
+    /// Bank this frame's time while running and return the ticks it pays for.
+    fn ticks_this_frame(&mut self, dt: f32) -> u32 {
+        if !self.simulation_running {
+            return 0;
+        }
+        let (ticks, left) = ticks_due(self.tick_accumulator + dt, self.simulation_speed);
+        self.tick_accumulator = left;
+        ticks
     }
 
     fn tile_kind_selector(&mut self, ui: &mut egui::Ui) {
@@ -131,13 +149,17 @@ impl<T: Tile> App<T> {
             });
     }
 
-    fn update_if_needed(&mut self) {
-        if self.should_update() {
-            let (tile_x, tile_y) = self.viewport.screen_to_tile(0, 0);
-            let (w, h, buffer) =
-                (self.viewport.width_tiles, self.viewport.height_tiles, self.viewport.buffer_chunks);
-            self.world.revive_chunks_near_viewport(tile_x, tile_y, w, h, buffer);
-            self.world.cull_chunks(tile_x, tile_y, w, h, buffer);
+    /// Load the chunks around the view, then run `ticks` simulation ticks.
+    fn advance(&mut self, ticks: u32) {
+        if ticks == 0 {
+            return;
+        }
+        let (tile_x, tile_y) = self.viewport.screen_to_tile(0, 0);
+        let (w, h, buffer) =
+            (self.viewport.width_tiles, self.viewport.height_tiles, self.viewport.buffer_chunks);
+        self.world.revive_chunks_near_viewport(tile_x, tile_y, w, h, buffer);
+        self.world.cull_chunks(tile_x, tile_y, w, h, buffer);
+        for _ in 0..ticks {
             self.world.update();
         }
     }
@@ -253,35 +275,47 @@ mod tests {
     fn harness(app: App<Element>) -> Harness<'static, App<Element>> {
         Harness::builder()
             .with_size(Vec2::new(800.0, 300.0))
+            .with_step_dt(FRAME)
             .build_ui_state(|ui, app: &mut App<Element>| app.show(ui), app)
     }
 
+    const FRAME: f32 = 1.0 / 60.0;
+
     #[test]
-    fn top_speed_updates_every_frame() {
-        assert!((0..10).all(|frame| update_due(100, frame)));
+    fn top_speed_is_sixty_ticks_per_second() {
+        assert_eq!(ticks_due(FRAME, 100).0, 1);
+        assert_eq!(ticks_due(2.0 * FRAME, 100).0, 2);
+        let (ticks, left) = ticks_due(1.5 * FRAME, 100);
+        assert_eq!(ticks, 1);
+        assert!((left - 0.5 * FRAME).abs() < 1e-5, "keeps the remainder");
     }
 
     #[test]
-    fn lowest_speed_updates_every_hundredth_frame() {
-        let due: Vec<u64> = (0..250).filter(|&f| update_due(1, f)).collect();
-        assert_eq!(due, vec![0, 100, 200]);
+    fn a_long_stall_runs_at_most_four_ticks_and_drops_the_backlog() {
+        assert_eq!(ticks_due(1.0, 100), (MAX_TICKS_PER_FRAME, 0.0));
+    }
+
+    #[test]
+    fn lowest_speed_ticks_every_five_thirds_of_a_second() {
+        assert_eq!(ticks_due(1.6, 1).0, 0);
+        assert_eq!(ticks_due(1.7, 1).0, 1);
+    }
+
+    #[test]
+    fn paused_app_neither_ticks_nor_saves_up_time() {
+        let mut app = small_app();
+        app.simulation_running = false;
+        assert_eq!(app.ticks_this_frame(1.0), 0);
+        app.simulation_running = true;
+        assert_eq!(app.ticks_this_frame(FRAME), 1, "time spent paused was not banked");
     }
 
     #[test]
     fn default_app_keeps_four_chunks_loaded_beyond_the_view() {
         let mut app: App<Element> = App::default();
-        app.update_if_needed();
+        app.advance(1);
         // view 320x180 tiles = chunks x 0..=9, y 0..=5; the world has no negative chunks
         assert_eq!(app.world.loaded_bounds(), Some(((0, 0), (9 + 4, 5 + 4))));
-    }
-
-    #[test]
-    fn paused_app_never_updates() {
-        let mut app = small_app();
-        app.simulation_running = false;
-        assert!(!app.should_update());
-        app.simulation_running = true;
-        assert!(app.should_update());
     }
 
     #[test]
@@ -381,15 +415,16 @@ mod tests {
     }
 
     #[test]
-    fn running_app_advances_world_each_frame() {
+    fn running_app_advances_one_tick_per_sixtieth_of_a_second() {
         let mut app = small_app();
         app.world.set_tile(1, 0, Element::Sand);
-        let mut h = harness(app);
+        let mut h = harness(app); // building the harness may already run a few frames
+        let grain_y = |h: &Harness<'static, App<Element>>| {
+            (0..32).find(|&y| h.state().world.tile(1, y) == Some(Element::Sand)).unwrap()
+        };
+        let before = grain_y(&h);
         h.run_steps(3);
-        let frames = h.state().current_frame as isize;
-        assert!(frames >= 3);
-        // at top speed the grain falls one tile per frame
-        assert_eq!(h.state().world.tile(1, frames), Some(Element::Sand));
+        assert_eq!(grain_y(&h) - before, 3, "one tile per 1/60 s step");
     }
 
     /// Press `button` at `from`, move to `to`, release.
