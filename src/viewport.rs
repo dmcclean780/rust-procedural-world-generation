@@ -38,7 +38,7 @@ impl Viewport {
 
     pub fn init_texture(&mut self, ctx: &egui::Context) {
         if self.texture.is_none() {
-            let empty_image = egui::ColorImage::new(
+            let empty_image = egui::ColorImage::filled(
                 [self.width_pixels, self.height_pixels],
                 egui::Color32::BLACK,
             );

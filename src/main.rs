@@ -76,29 +76,32 @@ impl Default for MyApp {
 }
 
 impl eframe::App for MyApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = &ui.ctx().clone();
         self.viewport.init_texture(ctx);
 
         self.update_if_needed();
 
-        egui::SidePanel::left("side_panel")
-            .exact_width(300.0)
-            .show(ctx, |ui| {
+        egui::Panel::left("side_panel")
+            .exact_size(300.0)
+            .show(ui, |ui| {
                 self.create_left_control_panel(ui, ctx);
             });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
-            self.create_central_panel(ui, ctx);
-        });
-        egui::SidePanel::right("right_panel")
-            .exact_width(200.0)
-            .show(ctx, |ui| {
+        // Side panels must be added before the central panel, which takes the remaining space.
+        egui::Panel::right("right_panel")
+            .exact_size(200.0)
+            .show(ui, |ui| {
                 ui.heading("Brush Size");
                 ui.add(egui::Slider::new(&mut self.brush_size, 1..=21).text("Brush Size"));
                 ui.horizontal(|ui| {
                     self.tile_kind_selector(ui);
                 });
             });
+
+        egui::CentralPanel::default().show(ui, |ui| {
+            self.create_central_panel(ui, ctx);
+        });
 
         ctx.request_repaint();
 
