@@ -230,15 +230,17 @@ mod tests {
         (0..8).map(|seed| f(seed) as f64).sum::<f64>() / 8.0
     }
 
-    /// Mean ticks-to-flat before density and the levelling changes (seeds 0..8).
+    /// Mean ticks-to-flat before density and the diagonal fallback (seeds 0..8). With
+    /// both: block 13.75, pour 87.75.
     const BASELINE_BLOCK: f64 = 13.75;
     const BASELINE_POUR: f64 = 105.875;
 
     #[test]
-    fn water_levels_no_slower_than_baseline() {
+    fn poured_water_levels_faster_than_before() {
         let (block, pour) = (mean(ticks_to_flat), mean(pour_ticks_to_flat));
-        println!("ticks to flat: block {block} (baseline {BASELINE_BLOCK}), pour {pour} (baseline {BASELINE_POUR})");
-        assert!(block <= BASELINE_BLOCK && pour <= BASELINE_POUR);
+        println!("ticks to flat: block {block} (was {BASELINE_BLOCK}), pour {pour} (was {BASELINE_POUR})");
+        assert!(pour < BASELINE_POUR, "the mound case must improve");
+        assert!(block <= BASELINE_BLOCK, "the block case must not regress");
     }
 
     #[test]
