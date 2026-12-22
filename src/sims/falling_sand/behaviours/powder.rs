@@ -1,6 +1,6 @@
-use rand::{rngs::StdRng, Rng};
+use rand::rngs::StdRng;
 
-use super::try_displace;
+use super::{lighter, random_sides, try_displace};
 use crate::engine::{neighborhood::Neighborhood, Action, Tile};
 
 /// Fall straight down into a lighter tile.
@@ -8,10 +8,13 @@ pub fn fall_down<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
     try_displace(n, 0, 1, rng)
 }
 
-/// Fall down-left or down-right (chosen at random) into a lighter tile.
+/// Fall down-left or down-right into a lighter tile: a random side first, else the other.
 pub fn fall_diagonal<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
-    let dx = if rng.random_bool(0.5) { 1 } else { -1 };
-    try_displace(n, dx, 1, rng)
+    let me = n.tile();
+    match random_sides(rng).into_iter().find(|&dx| lighter(me, n.get(dx, 1))) {
+        Some(dx) => try_displace(n, dx, 1, rng),
+        None => Action::None,
+    }
 }
 
 #[cfg(test)]
@@ -99,6 +102,15 @@ mod tests {
         assert!(moves.contains(&Action::Swap { dx: -1, dy: 1 }));
         assert!(moves.contains(&Action::Swap { dx: 1, dy: 1 }));
         assert!(moves.iter().all(|m| matches!(m, Action::Swap { dx: -1 | 1, dy: 1 })));
+    }
+
+    #[test]
+    fn fall_diagonal_takes_the_open_side_when_one_is_blocked() {
+        let mut c = chunks(false);
+        c[0].tiles[8] = T::Wall; // (0, 2): down-left blocked
+        let g = grid(&c);
+        let n = Neighborhood::new(&g, 1, 1);
+        assert!((0..32).all(|seed| fall_diagonal(&n, &mut rng(seed)) == Action::Swap { dx: 1, dy: 1 }));
     }
 
     #[test]

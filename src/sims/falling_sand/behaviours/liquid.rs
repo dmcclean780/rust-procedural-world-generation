@@ -1,6 +1,6 @@
-use rand::{rngs::StdRng, Rng};
+use rand::rngs::StdRng;
 
-use super::{lighter, try_displace};
+use super::{lighter, random_sides, try_displace};
 use crate::engine::{neighborhood::Neighborhood, Action, Tile};
 
 /// Spread of a liquid with viscosity 0; each point of viscosity spreads one tile less.
@@ -13,8 +13,7 @@ pub fn flow<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
     };
     // Neighborhood reaches at most one chunk sideways.
     let spread = (MAX_SPREAD.saturating_sub(viscosity) as usize).min(n.width()) as isize;
-    let first = if rng.random_bool(0.5) { 1 } else { -1 };
-    [first, -first]
+    random_sides(rng)
         .into_iter()
         .find_map(|dir| farthest_lighter(n, dir, spread))
         .map_or(Action::None, |dx| try_displace(n, dx, 0, rng))

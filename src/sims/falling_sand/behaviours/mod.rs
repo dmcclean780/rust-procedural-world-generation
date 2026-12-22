@@ -5,6 +5,11 @@ use rand::{rngs::StdRng, Rng};
 
 use crate::engine::{neighborhood::Neighborhood, Action, Tile};
 
+/// Left and right in random order: try the first, fall back to the second.
+fn random_sides(rng: &mut StdRng) -> [isize; 2] {
+    if rng.random_bool(0.5) { [1, -1] } else { [-1, 1] }
+}
+
 /// Whether `mover` may move into `target`: loaded and strictly lighter.
 fn lighter<T: Tile>(mover: T, target: Option<T>) -> bool {
     target.is_some_and(|t| t.density() < mover.density())
