@@ -1,4 +1,6 @@
-mod powder;
+mod behaviours;
+
+use behaviours::powder;
 
 use crate::engine::{Rule, Tile};
 
