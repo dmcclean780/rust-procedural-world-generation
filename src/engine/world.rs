@@ -198,39 +198,37 @@ impl<T: Tile> World<T> {
         }
     }
 
+    /// Inclusive chunk bounds covering the tile rectangle starting at (tile_x, tile_y),
+    /// widened by `buffer` chunks on every side.
+    fn visible_chunks(
+        &self,
+        tile_x: isize,
+        tile_y: isize,
+        tiles_w: usize,
+        tiles_h: usize,
+        buffer: usize,
+    ) -> (ChunkCoord, ChunkCoord) {
+        let (cw, ch, b) = (self.chunk_width as isize, self.chunk_height as isize, buffer as isize);
+        let last_x = tile_x + tiles_w.max(1) as isize - 1;
+        let last_y = tile_y + tiles_h.max(1) as isize - 1;
+        (
+            ((tile_x.div_euclid(cw) - b) as i32, (tile_y.div_euclid(ch) - b) as i32),
+            ((last_x.div_euclid(cw) + b) as i32, (last_y.div_euclid(ch) + b) as i32),
+        )
+    }
+
+    /// Unload alive chunks outside the visible area (plus buffer); they keep their state.
     pub fn cull_chunks(
         &mut self,
-        viewport_x: isize,
-        viewport_y: isize,
-        viewport_tile_width: usize,
-        viewport_tile_height: usize,
-        buffer_chunks: usize,
+        tile_x: isize,
+        tile_y: isize,
+        tiles_w: usize,
+        tiles_h: usize,
+        buffer: usize,
     ) {
-        // Compute the min/max chunk coords we want to keep alive
-        let min_chunk_x =
-            ((viewport_x / self.chunk_width as isize) - buffer_chunks as isize) as i32;
-        let max_chunk_x = (viewport_x / self.chunk_width as isize) as i32
-            + viewport_tile_width as i32 / self.chunk_width as i32
-            + buffer_chunks as i32;
-
-        let min_chunk_y =
-            ((viewport_y / self.chunk_height as isize) - buffer_chunks as isize) as i32;
-        let max_chunk_y = (viewport_y / self.chunk_height as isize) as i32
-            + viewport_tile_height as i32 / self.chunk_height as i32
-            + buffer_chunks as i32;
-
-        // Iterate over alive chunks and move ones outside the bounds
-        let mut to_remove = Vec::new();
-        for (&coord, _) in self.alive_chunks.iter() {
-            if coord.0 < min_chunk_x
-                || coord.0 > max_chunk_x
-                || coord.1 < min_chunk_y
-                || coord.1 > max_chunk_y
-            {
-                to_remove.push(coord);
-            }
-        }
-
+        let bounds = self.visible_chunks(tile_x, tile_y, tiles_w, tiles_h, buffer);
+        let to_remove: Vec<ChunkCoord> =
+            self.alive_chunks.keys().copied().filter(|&c| !within(c, bounds)).collect();
         for coord in to_remove {
             if let Some(chunk) = self.alive_chunks.remove(&coord) {
                 self.dead_chunks.insert(coord, chunk);
@@ -238,50 +236,29 @@ impl<T: Tile> World<T> {
         }
     }
 
+    /// Reload unloaded chunks inside the visible area (plus buffer); returns their coords.
     pub fn revive_chunks_near_viewport(
         &mut self,
-        viewport_x: isize,
-        viewport_y: isize,
-        viewport_tile_width: usize,
-        viewport_tile_height: usize,
-        buffer_chunks: usize,
+        tile_x: isize,
+        tile_y: isize,
+        tiles_w: usize,
+        tiles_h: usize,
+        buffer: usize,
     ) -> Vec<ChunkCoord> {
-        let min_chunk_x =
-            ((viewport_x / self.chunk_width as isize) - buffer_chunks as isize) as i32;
-        let max_chunk_x = (viewport_x / self.chunk_width as isize) as i32
-            + viewport_tile_width as i32 / self.chunk_width as i32
-            + buffer_chunks as i32;
-
-        let min_chunk_y =
-            ((viewport_y / self.chunk_height as isize) - buffer_chunks as isize) as i32;
-        let max_chunk_y = (viewport_y / self.chunk_height as isize) as i32
-            + viewport_tile_height as i32 / self.chunk_height as i32
-            + buffer_chunks as i32;
-
-        let mut revived = Vec::new();
-
-        // Collect coordinates of dead chunks that need to be revived
-        let to_revive: Vec<ChunkCoord> = self
-            .dead_chunks
-            .iter()
-            .filter(|(coord, _)| {
-                coord.0 >= min_chunk_x
-                    && coord.0 <= max_chunk_x
-                    && coord.1 >= min_chunk_y
-                    && coord.1 <= max_chunk_y
-            })
-            .map(|(&coord, _)| coord)
-            .collect();
-
-        for coord in to_revive {
-            if let Some(chunk) = self.dead_chunks.remove(&coord) {
-                self.alive_chunks.insert(coord, chunk);
-                revived.push(coord);
+        let bounds = self.visible_chunks(tile_x, tile_y, tiles_w, tiles_h, buffer);
+        let to_revive: Vec<ChunkCoord> =
+            self.dead_chunks.keys().copied().filter(|&c| within(c, bounds)).collect();
+        for coord in &to_revive {
+            if let Some(chunk) = self.dead_chunks.remove(coord) {
+                self.alive_chunks.insert(*coord, chunk);
             }
         }
-
-        revived
+        to_revive
     }
+}
+
+fn within(coord: ChunkCoord, (min, max): (ChunkCoord, ChunkCoord)) -> bool {
+    (min.0..=max.0).contains(&coord.0) && (min.1..=max.1).contains(&coord.1)
 }
 
 #[cfg(test)]
@@ -493,6 +470,36 @@ mod tests {
             w.update();
             assert_eq!(count(&w), before);
         }
+    }
+
+    #[test]
+    fn cull_keeps_chunk_left_of_origin_when_visible() {
+        let mut w = world(4, 1);
+        w.get_or_create_chunk(-1, 0);
+        w.cull_chunks(-1, 0, 4, 4, 0); // tiles -1..=2 visible: chunks -1 and 0
+        assert!(w.get(&(-1, 0)).is_some());
+        assert!(w.get(&(0, 0)).is_some());
+    }
+
+    #[test]
+    fn cull_keeps_last_partially_visible_chunk() {
+        let mut w = world(4, 1);
+        w.get_or_create_chunk(2, 0);
+        w.get_or_create_chunk(3, 0);
+        w.cull_chunks(3, 0, 6, 4, 0); // tiles 3..=8 visible: chunks 0, 1 and 2
+        assert!(w.get(&(2, 0)).is_some());
+        assert!(w.get(&(3, 0)).is_none());
+    }
+
+    #[test]
+    fn revive_uses_the_same_bounds_as_cull() {
+        let mut w = world(4, 1);
+        w.get_or_create_chunk(-1, 0);
+        w.cull_chunks(40, 40, 4, 4, 0);
+        assert!(w.get(&(-1, 0)).is_none());
+        let mut revived = w.revive_chunks_near_viewport(-1, 0, 4, 4, 0);
+        revived.sort_unstable();
+        assert_eq!(revived, vec![(-1, 0), (0, 0)]);
     }
 
     #[test]

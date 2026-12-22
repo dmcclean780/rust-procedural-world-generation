@@ -124,20 +124,11 @@ impl<T: Tile> App<T> {
 
     fn update_if_needed(&mut self) {
         if self.should_update() {
-            self.world.revive_chunks_near_viewport(
-                self.viewport.offset_x / self.viewport.scale as isize,
-                self.viewport.offset_y / self.viewport.scale as isize,
-                self.viewport.width_tiles,
-                self.viewport.height_tiles,
-                self.viewport.buffer_chunks, // buffer chunks
-            );
-            self.world.cull_chunks(
-                self.viewport.offset_x / self.viewport.scale as isize,
-                self.viewport.offset_y / self.viewport.scale as isize,
-                self.viewport.width_tiles,
-                self.viewport.height_tiles,
-                self.viewport.buffer_chunks, // buffer chunks
-            );
+            let (tile_x, tile_y) = self.viewport.screen_to_tile(0, 0);
+            let (w, h, buffer) =
+                (self.viewport.width_tiles, self.viewport.height_tiles, self.viewport.buffer_chunks);
+            self.world.revive_chunks_near_viewport(tile_x, tile_y, w, h, buffer);
+            self.world.cull_chunks(tile_x, tile_y, w, h, buffer);
             self.world.update();
         }
     }
