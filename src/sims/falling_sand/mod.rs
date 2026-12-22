@@ -128,6 +128,79 @@ mod tests {
         assert!((1..=10).all(|x| (4..8).all(|y| w.tile(x, y) == Some(Element::Empty))));
     }
 
+    /// Ticks until a 4-wide, 8-tall block of water against the left wall of a 12-wide
+    /// stone basin is flat: every column's water height within 1 tile of the others.
+    fn ticks_to_flat(seed: u64) -> usize {
+        let mut w: World<Element> = World::new(8, 8, 2, 2).with_seed(seed);
+        for x in 0..=13 {
+            w.set_tile(x, 10, Element::Stone); // floor
+        }
+        for y in 0..10 {
+            w.set_tile(0, y, Element::Stone); // walls; interior is x 1..=12
+            w.set_tile(13, y, Element::Stone);
+        }
+        for x in 1..=4 {
+            for y in 2..10 {
+                w.set_tile(x, y, Element::Water);
+            }
+        }
+        let heights = |w: &World<Element>| -> Vec<usize> {
+            (1..=12).map(|x| (0..10).filter(|&y| w.tile(x, y) == Some(Element::Water)).count()).collect()
+        };
+        for tick in 0..500 {
+            let h = heights(&w);
+            if h.iter().max().unwrap() - h.iter().min().unwrap() <= 1 {
+                return tick;
+            }
+            w.update();
+        }
+        500
+    }
+
+    /// Ticks until water poured into the middle of a 24-wide basin, one tile per tick for
+    /// 48 ticks (like a held brush), lies flat: column heights within 1 of each other.
+    fn pour_ticks_to_flat(seed: u64) -> usize {
+        let mut w: World<Element> = World::new(8, 8, 4, 3).with_seed(seed);
+        for x in 0..=25 {
+            w.set_tile(x, 20, Element::Stone);
+        }
+        for y in 0..20 {
+            w.set_tile(0, y, Element::Stone); // interior is x 1..=24
+            w.set_tile(25, y, Element::Stone);
+        }
+        let heights = |w: &World<Element>| -> Vec<usize> {
+            (1..=24).map(|x| (0..20).filter(|&y| w.tile(x, y) == Some(Element::Water)).count()).collect()
+        };
+        for tick in 0..1000 {
+            if tick < 48 {
+                w.set_tile(12, 0, Element::Water);
+            } else {
+                let h = heights(&w);
+                if h.iter().max().unwrap() - h.iter().min().unwrap() <= 1 {
+                    return tick;
+                }
+            }
+            w.update();
+        }
+        1000
+    }
+
+    /// Mean over several seeds, so one lucky seed can't decide the result.
+    fn mean(f: fn(u64) -> usize) -> f64 {
+        (0..8).map(|seed| f(seed) as f64).sum::<f64>() / 8.0
+    }
+
+    /// Mean ticks-to-flat before density and the levelling changes (seeds 0..8).
+    const BASELINE_BLOCK: f64 = 13.75;
+    const BASELINE_POUR: f64 = 105.875;
+
+    #[test]
+    fn water_levels_no_slower_than_baseline() {
+        let (block, pour) = (mean(ticks_to_flat), mean(pour_ticks_to_flat));
+        println!("ticks to flat: block {block} (baseline {BASELINE_BLOCK}), pour {pour} (baseline {BASELINE_POUR})");
+        assert!(block <= BASELINE_BLOCK && pour <= BASELINE_POUR);
+    }
+
     #[test]
     fn sand_and_water_are_conserved_together() {
         let mut w: World<Element> = World::new(4, 4, 4, 4).with_seed(8);
