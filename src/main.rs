@@ -8,7 +8,6 @@ mod chunk_list;
 mod colors;
 mod math;
 mod tile_checks;
-mod tile_map;
 mod tiles;
 mod viewport;
 

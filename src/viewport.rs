@@ -47,66 +47,6 @@ impl Viewport {
         }
     }
 
-    pub fn stitch_chunks_for_viewport(&self, alive_chunks: &ChunkList) -> Vec<TileKind> {
-        let viewport_tiles_x = self.width_tiles + 1;
-        let viewport_tiles_y = self.height_tiles + 1;
-
-        let mut tiles = Vec::with_capacity(viewport_tiles_x * viewport_tiles_y);
-
-        let viewport_tile_offset_x = self.offset_x / self.scale as isize;
-        let viewport_tile_offset_y = self.offset_y / self.scale as isize;
-
-        // Determine which chunks intersect the viewport
-        let first_chunk_x = viewport_tile_offset_x / alive_chunks.chunk_width as isize;
-        let first_chunk_y = viewport_tile_offset_y / alive_chunks.chunk_height as isize;
-        let last_chunk_x =
-            (viewport_tile_offset_x + viewport_tiles_x as isize - 1) / alive_chunks.chunk_width as isize;
-        let last_chunk_y =
-            (viewport_tile_offset_y + viewport_tiles_y as isize - 1) / alive_chunks.chunk_height as isize;
-
-        for chunk_y in first_chunk_y..=last_chunk_y {
-            for row_in_chunk in 0..alive_chunks.chunk_height {
-                let world_row = chunk_y * alive_chunks.chunk_height as isize + row_in_chunk as isize;
-                if world_row < viewport_tile_offset_y
-                    || world_row >= viewport_tile_offset_y + viewport_tiles_y as isize
-                {
-                    continue;
-                }
-
-                for chunk_x in first_chunk_x..=last_chunk_x {
-                    let chunk_coord = (chunk_x as i32, chunk_y as i32);
-                    let chunk = alive_chunks.get(&chunk_coord);
-
-                    let start_col_in_chunk = if chunk_x == first_chunk_x {
-                        viewport_tile_offset_x % alive_chunks.chunk_width as isize
-                    } else {
-                        0
-                    };
-
-                    let end_col_in_chunk = if chunk_x == last_chunk_x {
-                        let right =
-                            (viewport_tile_offset_x + viewport_tiles_x as isize) % alive_chunks.chunk_width as isize;
-                        if right == 0 {
-                            alive_chunks.chunk_width as isize
-                        } else {
-                            right
-                        }
-                    } else {
-                        alive_chunks.chunk_width as isize
-                    };
-
-                    if let Some(chunk) = chunk {
-                        let start_idx = row_in_chunk * chunk.width + start_col_in_chunk as usize;
-                        let end_idx = row_in_chunk * chunk.width + end_col_in_chunk as usize;
-                        tiles.extend_from_slice(&chunk.tiles[start_idx..end_idx]);
-                    }
-                }
-            }
-        }
-
-        tiles
-    }
-
     pub fn convert_viewport_tiles_to_rgba_buffer(
         &self,
         alive_chunks: &ChunkList,
@@ -149,7 +89,6 @@ impl Viewport {
     }
 
     pub fn set_texture_from_chunks(&mut self, ui: &egui::Ui, alive_chunks: &ChunkList) {
-        //let visible_tiles = self.stitch_chunks_for_viewport(alive_chunks);
 
         let viewport_pixels = self.convert_viewport_tiles_to_rgba_buffer(alive_chunks);
 
