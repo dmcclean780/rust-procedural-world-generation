@@ -1,14 +1,16 @@
+use rand::{rngs::StdRng, Rng};
+
 use super::SandTile;
 use crate::engine::{neighborhood::Neighborhood, Action};
 
 type N<'a> = Neighborhood<'a, SandTile>;
 
-pub fn fall_down(n: &N) -> Action<SandTile> {
+pub fn fall_down(n: &N, _rng: &mut StdRng) -> Action<SandTile> {
     try_swap(n, 0, 1)
 }
 
-pub fn fall_diagonal(n: &N) -> Action<SandTile> {
-    let dx = if rand::random() { 1 } else { -1 };
+pub fn fall_diagonal(n: &N, rng: &mut StdRng) -> Action<SandTile> {
+    let dx = if rng.random_bool(0.5) { 1 } else { -1 };
     try_swap(n, dx, 1)
 }
 

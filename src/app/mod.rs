@@ -54,7 +54,8 @@ impl<T: Tile> Default for App<T> {
 
         Self {
             viewport,
-            world: World::new(chunk_width, chunk_height, chunk_x_num, chunk_y_num),
+            world: World::new(chunk_width, chunk_height, chunk_x_num, chunk_y_num)
+                .with_seed(rand::random()),
             simulation_running: initial_run_state,
             simulation_speed: starting_speed,
             current_frame: 0,

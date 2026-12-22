@@ -1,3 +1,5 @@
+use rand::rngs::StdRng;
+
 use crate::engine::{neighborhood::Neighborhood, Action, Rule, Tile};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -41,14 +43,14 @@ fn live_neighbours(n: &N) -> usize {
     count
 }
 
-fn birth(n: &N) -> Action<LifeTile> {
+fn birth(n: &N, _rng: &mut StdRng) -> Action<LifeTile> {
     if live_neighbours(n) == 3 {
         return Action::Become(LifeTile::Alive);
     }
     Action::None
 }
 
-fn death(n: &N) -> Action<LifeTile> {
+fn death(n: &N, _rng: &mut StdRng) -> Action<LifeTile> {
     if !(2..=3).contains(&live_neighbours(n)) {
         return Action::Become(LifeTile::Dead);
     }

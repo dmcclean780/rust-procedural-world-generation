@@ -4,6 +4,7 @@ pub mod neighborhood;
 pub mod world;
 
 use neighborhood::Neighborhood;
+use rand::rngs::StdRng;
 use std::fmt::Debug;
 
 /// One cell type of a simulation. Each simulation defines its own tile enum.
@@ -19,7 +20,8 @@ pub trait Tile: Copy + Eq + Debug + Send + Sync + 'static {
     fn rules(self) -> &'static [Rule<Self>];
 }
 
-pub type Rule<T> = fn(&Neighborhood<T>) -> Action<T>;
+/// A rule gets its tile's surroundings and a deterministic RNG for any random choice.
+pub type Rule<T> = fn(&Neighborhood<T>, &mut StdRng) -> Action<T>;
 
 /// What a rule wants to happen to its tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -3,6 +3,7 @@ use crate::engine::{
     neighborhood::ChunkGrid,
     Tile,
 };
+use rand::{rngs::StdRng, SeedableRng};
 use rayon::prelude::*;
 use std::collections::HashMap;
 
@@ -13,6 +14,8 @@ pub struct World<T> {
     dead_chunks: HashMap<ChunkCoord, Chunk<T>>,
     pub chunk_width: usize,
     pub chunk_height: usize,
+    seed: u64,
+    tick: u64,
 }
 
 impl<T: Tile> World<T> {
@@ -36,16 +39,26 @@ impl<T: Tile> World<T> {
             dead_chunks: HashMap::new(),
             chunk_width,
             chunk_height,
+            seed: 0,
+            tick: 0,
         }
     }
 
+    /// Seed the per-chunk RNGs; the same seed and edits give the same simulation.
+    pub fn with_seed(mut self, seed: u64) -> Self {
+        self.seed = seed;
+        self
+    }
+
     pub fn update(&mut self) {
-        let dirty_coords: Vec<ChunkCoord> = self
+        let mut dirty_coords: Vec<ChunkCoord> = self
             .alive_chunks
             .iter()
             .filter(|(_, chunk)| chunk.is_dirty())
             .map(|(coord, _)| *coord)
             .collect();
+        // HashMap order varies per instance; a fixed commit order keeps seeded runs reproducible.
+        dirty_coords.sort_unstable();
 
         // Ensure neighbors exist for edge chunks
         self.extend_chunks(&dirty_coords);
@@ -55,15 +68,26 @@ impl<T: Tile> World<T> {
             .par_iter()
             .filter_map(|&coord| {
                 let grid = self.grid(coord);
-                grid[4].map(|chunk| (coord, chunk.update(&grid)))
+                let mut rng = self.chunk_rng(coord);
+                grid[4].map(|chunk| (coord, chunk.update(&grid, &mut rng)))
             })
             .collect();
+        self.tick += 1;
 
         for (coord, list) in changes {
             for change in list {
                 self.apply(coord, change);
             }
         }
+    }
+
+    /// Independent of scheduling, so parallel updates stay reproducible.
+    fn chunk_rng(&self, coord: ChunkCoord) -> StdRng {
+        let mix = self.seed
+            ^ self.tick.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            ^ (coord.0 as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+            ^ (coord.1 as u64).wrapping_mul(0x1656_67B1_9E37_79F9);
+        StdRng::seed_from_u64(mix)
     }
 
     fn apply(&mut self, coord: ChunkCoord, change: Change<T>) {
@@ -305,6 +329,42 @@ mod tests {
         assert_eq!(w.tile(100, 0), None);
         set(&mut w, 100, 0, SandTile::Stone); // ignored: chunk not loaded
         assert_eq!(w.tile(100, 0), None);
+    }
+
+    /// A pile of sand dropped onto a stone peg, so many grains must choose a diagonal.
+    fn sand_pile(seed: u64) -> World<SandTile> {
+        let mut w = world(8, 2).with_seed(seed);
+        set(&mut w, 8, 12, SandTile::Stone);
+        for x in 4..12 {
+            for y in 0..6 {
+                set(&mut w, x, y, SandTile::Sand);
+            }
+        }
+        w
+    }
+
+    fn snapshot(w: &World<SandTile>) -> Vec<Option<SandTile>> {
+        (-8..24).flat_map(|y| (-8..24).map(move |x| (x, y))).map(|(x, y)| w.tile(x, y)).collect()
+    }
+
+    #[test]
+    fn same_seed_gives_same_simulation() {
+        let (mut a, mut b) = (sand_pile(7), sand_pile(7));
+        for _ in 0..20 {
+            a.update();
+            b.update();
+            assert_eq!(snapshot(&a), snapshot(&b));
+        }
+    }
+
+    #[test]
+    fn different_seeds_diverge() {
+        let (mut a, mut b) = (sand_pile(1), sand_pile(2));
+        for _ in 0..20 {
+            a.update();
+            b.update();
+        }
+        assert_ne!(snapshot(&a), snapshot(&b));
     }
 
     #[test]

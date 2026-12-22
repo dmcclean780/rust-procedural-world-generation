@@ -1,3 +1,5 @@
+use rand::rngs::StdRng;
+
 use crate::engine::{
     neighborhood::{ChunkGrid, Neighborhood},
     world::ChunkCoord,
@@ -42,14 +44,14 @@ impl<T: Tile> Chunk<T> {
 
     /// Run each tile's rules against `grid` (this chunk at its centre). The first rule
     /// that acts wins for that tile.
-    pub fn update(&self, grid: &ChunkGrid<T>) -> Vec<Change<T>> {
+    pub fn update(&self, grid: &ChunkGrid<T>, rng: &mut StdRng) -> Vec<Change<T>> {
         let mut changes = Vec::new();
         for y in 0..self.height {
             for x in 0..self.width {
                 let n = Neighborhood::new(grid, x, y);
                 let idx = y * self.width + x;
                 for rule in self.tiles[idx].rules() {
-                    match rule(&n) {
+                    match rule(&n, rng) {
                         Action::None => continue,
                         Action::Become(tile) => changes.push(Change::Set { idx, tile }),
                         Action::Swap { dx, dy } => {
