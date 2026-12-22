@@ -1,5 +1,6 @@
 pub mod liquid;
 pub mod powder;
+pub mod reaction;
 
 use rand::{rngs::StdRng, Rng};
 
