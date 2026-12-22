@@ -40,11 +40,24 @@ pub struct App<T: Tile> {
     last_mouse_pos: Option<Pos2>,
 }
 
+/// Default window layout and world size, shared with `examples/frame_bench.rs`.
+pub mod defaults {
+    pub const VIEW_WIDTH_PX: usize = 1280;
+    pub const VIEW_HEIGHT_PX: usize = 720;
+    pub const SCALE: usize = 4;
+    /// Chunks kept loaded beyond each edge of the view.
+    pub const BUFFER_CHUNKS: usize = 32;
+    pub const CHUNK_SIZE: usize = 32;
+    /// The world starts as this many chunks in each direction.
+    pub const INITIAL_CHUNKS: i32 = 32;
+}
+
 impl<T: Tile> Default for App<T> {
     fn default() -> Self {
-        let (scale, buffer_chunks) = (4, 32);
-        let viewport = Viewport::new(1280, 720, scale, buffer_chunks);
-        let world = World::new(32, 32, 32, 32).with_seed(rand::random());
+        use defaults::*;
+        let viewport = Viewport::new(VIEW_WIDTH_PX, VIEW_HEIGHT_PX, SCALE, BUFFER_CHUNKS);
+        let world = World::new(CHUNK_SIZE, CHUNK_SIZE, INITIAL_CHUNKS, INITIAL_CHUNKS)
+            .with_seed(rand::random());
         Self::new(viewport, world)
     }
 }
