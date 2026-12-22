@@ -80,10 +80,17 @@ impl<T: Tile> World<T> {
                 chunk.mark_clean();
             }
         }
+        let mut changed = Vec::new();
         for (coord, list) in changes {
             for change in list {
-                self.apply(coord, change);
+                self.apply(coord, change, &mut changed);
             }
+        }
+        // Wake once per changed chunk, not once per changed tile.
+        changed.sort_unstable();
+        changed.dedup();
+        for coord in changed {
+            self.wake_around(coord);
         }
     }
 
@@ -96,18 +103,21 @@ impl<T: Tile> World<T> {
         StdRng::seed_from_u64(mix)
     }
 
-    fn apply(&mut self, coord: ChunkCoord, change: Change<T>) {
+    /// Apply one change if it is still valid, recording every chunk it writes to in `changed`.
+    fn apply(&mut self, coord: ChunkCoord, change: Change<T>, changed: &mut Vec<ChunkCoord>) {
         // A change computed from a stale view is dropped; its tile simply tries again next tick.
         match change {
             Change::Set { idx, seen, tile } => {
                 if self.tile_at(coord, idx) == Some(seen) {
-                    self.set_at(coord, idx, tile);
+                    self.write(coord, idx, tile);
+                    changed.push(coord);
                 }
             }
             Change::Swap { idx, seen, to, to_seen } => {
                 if self.tile_at(coord, idx) == Some(seen) && self.tile_at(to.0, to.1) == Some(to_seen) {
-                    self.set_at(coord, idx, to_seen);
-                    self.set_at(to.0, to.1, seen);
+                    self.write(coord, idx, to_seen);
+                    self.write(to.0, to.1, seen);
+                    changed.extend([coord, to.0]);
                 }
             }
         }
@@ -117,10 +127,14 @@ impl<T: Tile> World<T> {
         self.alive_chunks.get(&coord).map(|chunk| chunk.tiles[idx])
     }
 
-    fn set_at(&mut self, coord: ChunkCoord, idx: usize, tile: T) {
-        if let Some(chunk) = self.alive_chunks.get_mut(&coord) {
-            chunk.tiles[idx] = tile;
-            self.wake_around(coord);
+    /// Write a tile without waking anything; returns false if the chunk isn't loaded.
+    fn write(&mut self, coord: ChunkCoord, idx: usize, tile: T) -> bool {
+        match self.alive_chunks.get_mut(&coord) {
+            Some(chunk) => {
+                chunk.tiles[idx] = tile;
+                true
+            }
+            None => false,
         }
     }
 
@@ -163,7 +177,9 @@ impl<T: Tile> World<T> {
     /// Set world tile (x, y) if its chunk is loaded, and wake that chunk.
     pub fn set_tile(&mut self, x: isize, y: isize, tile: T) {
         let (coord, idx) = self.locate(x, y);
-        self.set_at(coord, idx, tile);
+        if self.write(coord, idx, tile) {
+            self.wake_around(coord);
+        }
     }
 
     /// The smallest and largest alive chunk coordinates, or None if nothing is loaded.
@@ -517,6 +533,21 @@ mod tests {
         let mut w = world(4, 2);
         w.get_or_create_chunk(-3, 5);
         assert_eq!(w.loaded_bounds(), Some(((-3, 0), (1, 5))));
+    }
+
+    #[test]
+    fn many_changes_in_one_chunk_wake_exactly_its_three_by_three_block() {
+        let mut w = world(4, 5); // chunks (0..5, 0..5)
+        for x in 8..12 {
+            set(&mut w, x, 8, Element::Sand); // a row inside chunk (2, 2)
+        }
+        w.update(); // the whole row falls one tile, staying inside chunk (2, 2)
+        assert!((8..12).all(|x| get(&w, x, 9) == Element::Sand));
+        let mut dirty: Vec<ChunkCoord> =
+            w.iter().filter(|(_, c)| c.is_dirty()).map(|(&coord, _)| coord).collect();
+        dirty.sort_unstable();
+        let block: Vec<ChunkCoord> = (1..=3).flat_map(|x| (1..=3).map(move |y| (x, y))).collect();
+        assert_eq!(dirty, block);
     }
 
     #[test]
