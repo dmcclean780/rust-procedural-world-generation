@@ -47,14 +47,19 @@ impl Viewport {
         }
     }
 
+    /// The world tile under a viewport pixel. Floor division keeps tiles `scale` pixels wide
+    /// on both sides of the origin.
+    pub fn screen_to_tile(&self, pixel_x: isize, pixel_y: isize) -> (isize, isize) {
+        let scale = self.scale as isize;
+        ((pixel_x + self.offset_x).div_euclid(scale), (pixel_y + self.offset_y).div_euclid(scale))
+    }
+
     pub fn render_rgba<T: Tile>(&self, world: &World<T>) -> Vec<u8> {
         let mut buffer = vec![0u8; self.width_pixels * self.height_pixels * 4];
-        let scale = self.scale as isize;
-
         for pixel_y in 0..self.height_pixels {
             for pixel_x in 0..self.width_pixels {
-                let world_tile_x = (pixel_x as isize + self.offset_x) / scale;
-                let world_tile_y = (pixel_y as isize + self.offset_y) / scale;
+                let (world_tile_x, world_tile_y) =
+                    self.screen_to_tile(pixel_x as isize, pixel_y as isize);
 
                 let tile = world.tile(world_tile_x, world_tile_y).unwrap_or(T::EMPTY);
                 let mut color = tile.rgba();
@@ -95,4 +100,31 @@ fn shade(rgba: [u8; 4], x: isize, y: isize) -> u8 {
         ^ (y as u32).wrapping_mul(668265263)
         ^ u32::from_le_bytes(rgba).wrapping_mul(362437);
     180 + (hash % 76) as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sims::falling_sand::SandTile;
+
+    fn rgb_row(viewport: &Viewport, world: &World<SandTile>) -> Vec<[u8; 3]> {
+        let buffer = viewport.render_rgba(world);
+        (0..viewport.width_pixels).map(|x| [buffer[x * 4], buffer[x * 4 + 1], buffer[x * 4 + 2]]).collect()
+    }
+
+    #[test]
+    fn negative_offset_renders_each_tile_exactly_scale_pixels_wide() {
+        let mut world: World<SandTile> = World::new(4, 4, 1, 1);
+        world.get_or_create_chunk(-1, 0);
+        world.set_tile(-1, 0, SandTile::Stone);
+        let mut viewport = Viewport::new(8, 4, 4, 0);
+        viewport.offset_x = -4;
+        let stone = &SandTile::Stone.rgba()[..3];
+        let empty = &SandTile::Empty.rgba()[..3];
+        let row = rgb_row(&viewport, &world);
+        for (x, px) in row.iter().enumerate() {
+            let expected = if x < 4 { stone } else { empty };
+            assert_eq!(&px[..], expected, "pixel {x}");
+        }
+    }
 }

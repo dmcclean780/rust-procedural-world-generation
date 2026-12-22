@@ -214,13 +214,10 @@ impl<T: Tile> App<T> {
     }
 
     pub fn paint_line(&mut self, start: Pos2, end: Pos2, brush_size: usize) {
-        let scale = self.viewport.scale as f32;
-
-        // Convert screen → world tile coordinates
-        let start_tile_x = ((start.x + self.viewport.offset_x as f32) / scale).floor() as isize;
-        let start_tile_y = ((start.y + self.viewport.offset_y as f32) / scale).floor() as isize;
-        let end_tile_x = ((end.x + self.viewport.offset_x as f32) / scale).floor() as isize;
-        let end_tile_y = ((end.y + self.viewport.offset_y as f32) / scale).floor() as isize;
+        let (start_tile_x, start_tile_y) =
+            self.viewport.screen_to_tile(start.x.floor() as isize, start.y.floor() as isize);
+        let (end_tile_x, end_tile_y) =
+            self.viewport.screen_to_tile(end.x.floor() as isize, end.y.floor() as isize);
 
         // Bresenham line
         let line_points = plot_line(start_tile_x, start_tile_y, end_tile_x, end_tile_y);
