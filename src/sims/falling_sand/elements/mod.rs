@@ -1,9 +1,11 @@
 mod empty;
+mod oil;
 mod sand;
 mod stone;
 mod water;
 
 pub use empty::Empty;
+pub use oil::Oil;
 pub use sand::Sand;
 pub use stone::Stone;
 pub use water::Water;

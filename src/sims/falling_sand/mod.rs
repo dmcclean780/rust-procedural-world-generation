@@ -45,7 +45,7 @@ macro_rules! elements {
     };
 }
 
-elements!(Empty, Sand, Stone, Water);
+elements!(Empty, Sand, Stone, Water, Oil);
 
 impl Tile for Element {
     const EMPTY: Self = Element::Empty;
@@ -78,9 +78,9 @@ mod tests {
     #[test]
     fn palette_lists_every_element_once_in_order() {
         let labels: Vec<_> = Element::PALETTE.iter().map(|&(_, label)| label).collect();
-        assert_eq!(labels, ["Empty", "Sand", "Stone", "Water"]);
+        assert_eq!(labels, ["Empty", "Sand", "Stone", "Water", "Oil"]);
         let tiles: Vec<_> = Element::PALETTE.iter().map(|&(tile, _)| tile).collect();
-        assert_eq!(tiles, [Element::Empty, Element::Sand, Element::Stone, Element::Water]);
+        assert_eq!(tiles, [Element::Empty, Element::Sand, Element::Stone, Element::Water, Element::Oil]);
     }
 
     #[test]
@@ -96,7 +96,7 @@ mod tests {
     }
 
     #[test]
-    fn only_water_is_a_liquid() {
+    fn only_water_and_oil_are_liquids() {
         assert_eq!(Element::Water.viscosity(), Some(10));
         for e in [Element::Empty, Element::Sand, Element::Stone] {
             assert_eq!(e.viscosity(), None, "{e:?}");
@@ -104,12 +104,12 @@ mod tests {
     }
 
     #[test]
-    fn densities_order_empty_water_sand_stone() {
-        let d: Vec<u8> = [Element::Empty, Element::Water, Element::Sand, Element::Stone]
+    fn densities_order_empty_oil_water_sand_stone() {
+        let d: Vec<u8> = [Element::Empty, Element::Oil, Element::Water, Element::Sand, Element::Stone]
             .iter()
             .map(|e| e.density())
             .collect();
-        assert_eq!(d, [0, 100, 160, 255]);
+        assert_eq!(d, [0, 80, 100, 160, 255]);
     }
 
     #[test]
@@ -131,6 +131,32 @@ mod tests {
         }
         assert_eq!(w.tile(3, 9), Some(Element::Sand), "sand reached the bottom");
         assert!((3..9).all(|y| w.tile(3, y) == Some(Element::Water)), "water rose above it");
+    }
+
+    #[test]
+    fn oil_floats_up_through_water() {
+        let mut w: World<Element> = World::new(8, 8, 1, 2).with_seed(3);
+        for x in 0..8 {
+            w.set_tile(x, 10, Element::Stone);
+        }
+        for y in 3..10 {
+            w.set_tile(2, y, Element::Stone); // a 1-wide shaft at x = 3
+            w.set_tile(4, y, Element::Stone);
+        }
+        w.set_tile(3, 9, Element::Oil); // oil at the bottom, 5 water above
+        for y in 4..9 {
+            w.set_tile(3, y, Element::Water);
+        }
+        for _ in 0..100 {
+            w.update();
+        }
+        assert_eq!(w.tile(3, 4), Some(Element::Oil), "oil rose to the top");
+        assert!((5..10).all(|y| w.tile(3, y) == Some(Element::Water)), "water sank below it");
+    }
+
+    #[test]
+    fn oil_spreads_less_than_water() {
+        assert!(Element::Oil.viscosity() > Element::Water.viscosity());
     }
 
     #[test]
