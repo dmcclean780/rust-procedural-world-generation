@@ -6,11 +6,12 @@ use crate::engine::{
     Action, Tile,
 };
 
-/// A change produced by a tick, resolved to concrete tile positions.
+/// A change produced by a tick, resolved to concrete tile positions. `seen` records what
+/// the rule observed; the world applies the change only if those tiles are unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change<T> {
-    Set { idx: usize, tile: T },
-    Swap { idx: usize, to: (ChunkCoord, usize) },
+    Set { idx: usize, seen: T, tile: T },
+    Swap { idx: usize, seen: T, to: (ChunkCoord, usize), to_seen: T },
 }
 
 pub struct Chunk<T> {
@@ -57,10 +58,12 @@ impl<T: Tile> Chunk<T> {
                 for rule in self.tiles[idx].rules() {
                     match rule(&n, rng) {
                         Action::None => continue,
-                        Action::Become(tile) => changes.push(Change::Set { idx, tile }),
+                        Action::Become(tile) => {
+                            changes.push(Change::Set { idx, seen: n.tile(), tile })
+                        }
                         Action::Swap { dx, dy } => {
-                            if let Some(to) = n.resolve(dx, dy) {
-                                changes.push(Change::Swap { idx, to });
+                            if let (Some(to), Some(to_seen)) = (n.resolve(dx, dy), n.get(dx, dy)) {
+                                changes.push(Change::Swap { idx, seen: n.tile(), to, to_seen });
                             }
                         }
                     }

@@ -97,12 +97,17 @@ impl<T: Tile> World<T> {
     }
 
     fn apply(&mut self, coord: ChunkCoord, change: Change<T>) {
+        // A change computed from a stale view is dropped; its tile simply tries again next tick.
         match change {
-            Change::Set { idx, tile } => self.set_at(coord, idx, tile),
-            Change::Swap { idx, to } => {
-                if let (Some(a), Some(b)) = (self.tile_at(coord, idx), self.tile_at(to.0, to.1)) {
-                    self.set_at(coord, idx, b);
-                    self.set_at(to.0, to.1, a);
+            Change::Set { idx, seen, tile } => {
+                if self.tile_at(coord, idx) == Some(seen) {
+                    self.set_at(coord, idx, tile);
+                }
+            }
+            Change::Swap { idx, seen, to, to_seen } => {
+                if self.tile_at(coord, idx) == Some(seen) && self.tile_at(to.0, to.1) == Some(to_seen) {
+                    self.set_at(coord, idx, to_seen);
+                    self.set_at(to.0, to.1, seen);
                 }
             }
         }
@@ -282,7 +287,9 @@ impl<T: Tile> World<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::{neighborhood::Neighborhood, Action, Rule};
     use crate::sims::falling_sand::SandTile;
+    use rand::Rng;
 
     fn world(chunk_size: usize, chunks: i32) -> World<SandTile> {
         World::new(chunk_size, chunk_size, chunks, chunks)
@@ -418,6 +425,74 @@ mod tests {
         set(&mut w, 1, 4, SandTile::Empty); // remove support from the chunk below
         w.update();
         assert_eq!(get(&w, 1, 4), SandTile::Sand);
+    }
+
+    /// Two distinguishable movers: `Faller` drops straight down, `Slider` drops down-left.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Mover {
+        Empty,
+        Faller,
+        Slider,
+    }
+
+    impl Tile for Mover {
+        const EMPTY: Self = Mover::Empty;
+        const PALETTE: &'static [(Self, &'static str)] = &[];
+        const DEFAULT_BRUSH: Self = Mover::Empty;
+        fn rgba(self) -> [u8; 4] {
+            [0; 4]
+        }
+        fn rules(self) -> &'static [Rule<Self>] {
+            fn into_empty(n: &Neighborhood<Mover>, dx: isize) -> Action<Mover> {
+                match n.get(dx, 1) {
+                    Some(Mover::Empty) => Action::Swap { dx, dy: 1 },
+                    _ => Action::None,
+                }
+            }
+            match self {
+                Mover::Empty => &[],
+                Mover::Faller => &[|n, _| into_empty(n, 0)],
+                Mover::Slider => &[|n, _| into_empty(n, -1)],
+            }
+        }
+    }
+
+    #[test]
+    fn two_tiles_racing_for_one_cell_only_the_first_moves() {
+        let mut w: World<Mover> = World::new(4, 4, 1, 1);
+        w.set_tile(1, 1, Mover::Faller); // wants (1, 2), committed first (lower index)
+        w.set_tile(2, 1, Mover::Slider); // also wants (1, 2)
+        w.update();
+        assert_eq!(w.tile(1, 2), Some(Mover::Faller));
+        assert_eq!(w.tile(2, 1), Some(Mover::Slider), "slider must stay put, not swap the faller out");
+        assert_eq!(w.tile(1, 1), Some(Mover::Empty));
+    }
+
+    #[test]
+    fn sand_is_conserved_across_chunk_boundaries() {
+        let mut w = world(4, 4).with_seed(3);
+        let mut rng = StdRng::seed_from_u64(99);
+        for y in 0..12 {
+            for x in 0..16 {
+                let tile = match rng.random_range(0..10) {
+                    0..=3 => SandTile::Sand,
+                    4 => SandTile::Stone,
+                    _ => SandTile::Empty,
+                };
+                set(&mut w, x, y, tile);
+            }
+        }
+        for x in -4..20 {
+            set(&mut w, x, 15, SandTile::Stone);
+        }
+        let count = |w: &World<SandTile>| {
+            w.iter().flat_map(|(_, c)| c.tiles.iter()).filter(|&&t| t == SandTile::Sand).count()
+        };
+        let before = count(&w);
+        for _ in 0..200 {
+            w.update();
+            assert_eq!(count(&w), before);
+        }
     }
 
     #[test]
