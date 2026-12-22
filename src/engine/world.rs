@@ -1,5 +1,5 @@
 use crate::engine::{
-    chunk::{Change, Chunk},
+    chunk::{Change, Chunk, ChunkUpdate},
     neighborhood::ChunkGrid,
     Tile,
 };
@@ -64,7 +64,7 @@ impl<T: Tile> World<T> {
         self.extend_chunks(&dirty_coords);
 
         // Compute every change from the pre-tick state in parallel, then apply them in order.
-        let changes: Vec<(ChunkCoord, Vec<Change<T>>)> = dirty_coords
+        let updates: Vec<(ChunkCoord, ChunkUpdate<T>)> = dirty_coords
             .par_iter()
             .filter_map(|&coord| {
                 let grid = self.grid(coord);
@@ -74,15 +74,15 @@ impl<T: Tile> World<T> {
             .collect();
         self.tick += 1;
 
-        // Processed chunks rest unless a change below wakes them (or a neighbour).
-        for coord in &dirty_coords {
-            if let Some(chunk) = self.alive_chunks.get_mut(coord) {
+        // Processed chunks rest unless a tile is waiting, or a change below wakes them.
+        for (coord, update) in &updates {
+            if let (Some(chunk), false) = (self.alive_chunks.get_mut(coord), update.waiting) {
                 chunk.mark_clean();
             }
         }
         let mut changed = Vec::new();
-        for (coord, list) in changes {
-            for change in list {
+        for (coord, update) in updates {
+            for change in update.changes {
                 self.apply(coord, change, &mut changed);
             }
         }
@@ -435,6 +435,7 @@ mod tests {
         Empty,
         Faller,
         Slider,
+        Waiter,
     }
 
     impl Tile for Mover {
@@ -455,6 +456,7 @@ mod tests {
                 Mover::Empty => &[],
                 Mover::Faller => &[|n, _| into_empty(n, 0)],
                 Mover::Slider => &[|n, _| into_empty(n, -1)],
+                Mover::Waiter => &[|_, _| Action::Wait],
             }
         }
     }
@@ -468,6 +470,17 @@ mod tests {
         assert_eq!(w.tile(1, 2), Some(Mover::Faller));
         assert_eq!(w.tile(2, 1), Some(Mover::Slider), "slider must stay put, not swap the faller out");
         assert_eq!(w.tile(1, 1), Some(Mover::Empty));
+    }
+
+    #[test]
+    fn a_waiting_tile_keeps_its_chunk_awake_without_changing_anything() {
+        let mut w: World<Mover> = World::new(4, 4, 1, 1);
+        w.set_tile(1, 1, Mover::Waiter);
+        for _ in 0..3 {
+            w.update();
+            assert!(w.get(&(0, 0)).unwrap().is_dirty(), "a waiting tile must be retried next tick");
+        }
+        assert_eq!(w.tile(1, 1), Some(Mover::Waiter));
     }
 
     #[test]

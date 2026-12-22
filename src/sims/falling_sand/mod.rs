@@ -30,6 +30,12 @@ macro_rules! elements {
                 }
             }
 
+            fn material_density(self) -> u8 {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::DENSITY),+
+                }
+            }
+
             fn material_viscosity(self) -> Option<u8> {
                 match self {
                     $(Element::$name => <elements::$name as Material>::VISCOSITY),+
@@ -56,6 +62,10 @@ impl Tile for Element {
 
     fn viscosity(self) -> Option<u8> {
         self.material_viscosity()
+    }
+
+    fn density(self) -> u8 {
+        self.material_density()
     }
 }
 
@@ -91,6 +101,36 @@ mod tests {
         for e in [Element::Empty, Element::Sand, Element::Stone] {
             assert_eq!(e.viscosity(), None, "{e:?}");
         }
+    }
+
+    #[test]
+    fn densities_order_empty_water_sand_stone() {
+        let d: Vec<u8> = [Element::Empty, Element::Water, Element::Sand, Element::Stone]
+            .iter()
+            .map(|e| e.density())
+            .collect();
+        assert_eq!(d, [0, 100, 160, 255]);
+    }
+
+    #[test]
+    fn sand_sinks_through_water() {
+        let mut w: World<Element> = World::new(8, 8, 1, 2).with_seed(3);
+        for x in 0..8 {
+            w.set_tile(x, 10, Element::Stone);
+        }
+        for y in 3..10 {
+            w.set_tile(2, y, Element::Stone); // a 1-wide shaft at x = 3
+            w.set_tile(4, y, Element::Stone);
+        }
+        for y in 4..10 {
+            w.set_tile(3, y, Element::Water); // 6 deep
+        }
+        w.set_tile(3, 3, Element::Sand);
+        for _ in 0..100 {
+            w.update();
+        }
+        assert_eq!(w.tile(3, 9), Some(Element::Sand), "sand reached the bottom");
+        assert!((3..9).all(|y| w.tile(3, y) == Some(Element::Water)), "water rose above it");
     }
 
     #[test]

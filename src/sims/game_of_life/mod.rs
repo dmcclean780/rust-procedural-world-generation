@@ -120,6 +120,12 @@ mod tests {
     }
 
     #[test]
+    fn life_tiles_use_the_default_density() {
+        assert_eq!(LifeTile::Dead.density(), 0);
+        assert_eq!(LifeTile::Alive.density(), u8::MAX);
+    }
+
+    #[test]
     fn life_tiles_are_not_liquids() {
         assert_eq!(LifeTile::Alive.viscosity(), None);
         assert_eq!(LifeTile::Dead.viscosity(), None);

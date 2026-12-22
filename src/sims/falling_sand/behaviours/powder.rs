@@ -1,25 +1,17 @@
 use rand::{rngs::StdRng, Rng};
 
+use super::try_displace;
 use crate::engine::{neighborhood::Neighborhood, Action, Tile};
 
-/// Fall straight down into an empty tile.
-pub fn fall_down<T: Tile>(n: &Neighborhood<T>, _rng: &mut StdRng) -> Action<T> {
-    try_swap(n, 0, 1)
+/// Fall straight down into a lighter tile.
+pub fn fall_down<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
+    try_displace(n, 0, 1, rng)
 }
 
-/// Fall down-left or down-right (chosen at random) into an empty tile.
+/// Fall down-left or down-right (chosen at random) into a lighter tile.
 pub fn fall_diagonal<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
     let dx = if rng.random_bool(0.5) { 1 } else { -1 };
-    try_swap(n, dx, 1)
-}
-
-/// Move into (dx, dy) if that tile is loaded and empty.
-fn try_swap<T: Tile>(n: &Neighborhood<T>, dx: isize, dy: isize) -> Action<T> {
-    if n.get(dx, dy) == Some(T::EMPTY) {
-        Action::Swap { dx, dy }
-    } else {
-        Action::None
-    }
+    try_displace(n, dx, 1, rng)
 }
 
 #[cfg(test)]
@@ -48,9 +40,13 @@ mod tests {
         }
     }
 
-    /// Chunk (0, 0) at the centre, plus chunk (0, 1) below it when `with_below`.
+    /// Chunk (0, 0) at the centre with grains at (1, 1) and (1, 3), the cells the tests
+    /// move, plus chunk (0, 1) below it when `with_below`.
     fn chunks(with_below: bool) -> Vec<Chunk<T>> {
-        let mut v = vec![Chunk::new(4, 4, 0, 0)];
+        let mut centre = Chunk::new(4, 4, 0, 0);
+        centre.tiles[5] = T::Grain;
+        centre.tiles[13] = T::Grain;
+        let mut v = vec![centre];
         if with_below {
             v.push(Chunk::new(4, 4, 0, 1));
         }

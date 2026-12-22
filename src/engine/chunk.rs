@@ -14,6 +14,13 @@ pub enum Change<T> {
     Swap { idx: usize, seen: T, to: (ChunkCoord, usize), to_seen: T },
 }
 
+/// What one chunk wants to do this tick.
+pub struct ChunkUpdate<T> {
+    pub changes: Vec<Change<T>>,
+    /// Some tile returned `Action::Wait`: keep the chunk awake even if nothing changes.
+    pub waiting: bool,
+}
+
 pub struct Chunk<T> {
     pub tiles: Vec<T>, // row-major order
     dirty: bool,
@@ -49,8 +56,9 @@ impl<T: Tile> Chunk<T> {
 
     /// Run each tile's rules against `grid` (this chunk at its centre). The first rule
     /// that acts wins for that tile.
-    pub fn update(&self, grid: &ChunkGrid<T>, rng: &mut StdRng) -> Vec<Change<T>> {
+    pub fn update(&self, grid: &ChunkGrid<T>, rng: &mut StdRng) -> ChunkUpdate<T> {
         let mut changes = Vec::new();
+        let mut waiting = false;
         for y in 0..self.height {
             for x in 0..self.width {
                 let n = Neighborhood::new(grid, x, y);
@@ -58,6 +66,7 @@ impl<T: Tile> Chunk<T> {
                 for rule in self.tiles[idx].rules() {
                     match rule(&n, rng) {
                         Action::None => continue,
+                        Action::Wait => waiting = true,
                         Action::Become(tile) => {
                             changes.push(Change::Set { idx, seen: n.tile(), tile })
                         }
@@ -71,6 +80,6 @@ impl<T: Tile> Chunk<T> {
                 }
             }
         }
-        changes
+        ChunkUpdate { changes, waiting }
     }
 }

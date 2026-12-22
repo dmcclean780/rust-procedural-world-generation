@@ -1,11 +1,12 @@
 use rand::{rngs::StdRng, Rng};
 
+use super::{lighter, try_displace};
 use crate::engine::{neighborhood::Neighborhood, Action, Tile};
 
 /// Spread of a liquid with viscosity 0; each point of viscosity spreads one tile less.
 const MAX_SPREAD: u8 = 15;
 
-/// Spread sideways to the farthest empty tile within reach, trying a random side first.
+/// Spread sideways to the farthest lighter tile within reach, trying a random side first.
 pub fn flow<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
     let Some(viscosity) = n.tile().viscosity() else {
         return Action::None;
@@ -15,15 +16,16 @@ pub fn flow<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
     let first = if rng.random_bool(0.5) { 1 } else { -1 };
     [first, -first]
         .into_iter()
-        .find_map(|dir| farthest_empty(n, dir, spread))
-        .map_or(Action::None, |dx| Action::Swap { dx, dy: 0 })
+        .find_map(|dir| farthest_lighter(n, dir, spread))
+        .map_or(Action::None, |dx| try_displace(n, dx, 0, rng))
 }
 
-/// The farthest offset `dir * d` (1 <= d <= spread) reachable through empty tiles only.
-fn farthest_empty<T: Tile>(n: &Neighborhood<T>, dir: isize, spread: isize) -> Option<isize> {
+/// The farthest offset `dir * d` (1 <= d <= spread) reachable through lighter tiles only.
+fn farthest_lighter<T: Tile>(n: &Neighborhood<T>, dir: isize, spread: isize) -> Option<isize> {
+    let me = n.tile();
     (1..=spread)
         .map(|d| d * dir)
-        .take_while(|&dx| n.get(dx, 0) == Some(T::EMPTY))
+        .take_while(|&dx| lighter(me, n.get(dx, 0)))
         .last()
 }
 

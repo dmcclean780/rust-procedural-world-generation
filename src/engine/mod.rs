@@ -24,6 +24,12 @@ pub trait Tile: Copy + Eq + Debug + Send + Sync + 'static {
     fn viscosity(self) -> Option<u8> {
         None
     }
+
+    /// How heavy this tile is. Moving behaviours only displace strictly lighter tiles; by
+    /// default only EMPTY (0) is lighter than anything else (255).
+    fn density(self) -> u8 {
+        if self == Self::EMPTY { 0 } else { u8::MAX }
+    }
 }
 
 /// A rule gets its tile's surroundings and a deterministic RNG for any random choice.
@@ -37,4 +43,7 @@ pub enum Action<T> {
     Become(T),
     /// Swap this tile with the one at offset (dx, dy).
     Swap { dx: isize, dy: isize },
+    /// Change nothing this tick but try again next tick (e.g. a move that lost a random
+    /// roll), so the chunk stays awake instead of resting.
+    Wait,
 }

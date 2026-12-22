@@ -17,6 +17,8 @@ pub trait Material {
     const RGBA: [u8; 4];
     /// Tried in order each tick; the first that acts wins.
     const RULES: &'static [Rule<Element>];
+    /// Heavier elements sink through lighter ones (see `Tile::density`).
+    const DENSITY: u8;
     /// Liquid thickness (see `Tile::viscosity`); None for anything that isn't a liquid.
     const VISCOSITY: Option<u8> = None;
 }
