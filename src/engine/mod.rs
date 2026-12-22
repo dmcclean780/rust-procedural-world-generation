@@ -18,6 +18,12 @@ pub trait Tile: Copy + Eq + Debug + Send + Sync + 'static {
     fn rgba(self) -> [u8; 4];
     /// Rules tried in order each tick; the first that returns an action wins.
     fn rules(self) -> &'static [Rule<Self>];
+
+    /// How thick this tile is as a liquid, or None if it isn't one. Only liquid behaviours
+    /// read it: higher viscosity spreads less far sideways.
+    fn viscosity(self) -> Option<u8> {
+        None
+    }
 }
 
 /// A rule gets its tile's surroundings and a deterministic RNG for any random choice.

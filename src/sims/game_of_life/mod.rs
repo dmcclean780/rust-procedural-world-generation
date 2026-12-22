@@ -118,4 +118,10 @@ mod tests {
         assert_eq!(LifeTile::PALETTE.len(), 2);
         assert_ne!(LifeTile::Alive.rgba(), LifeTile::Dead.rgba());
     }
+
+    #[test]
+    fn life_tiles_are_not_liquids() {
+        assert_eq!(LifeTile::Alive.viscosity(), None);
+        assert_eq!(LifeTile::Dead.viscosity(), None);
+    }
 }

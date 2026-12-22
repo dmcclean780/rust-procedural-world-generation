@@ -19,6 +19,11 @@ impl<'a, T: Tile> Neighborhood<'a, T> {
         self.chunks[4].expect("neighbourhood centre chunk must exist")
     }
 
+    /// Width of the centre chunk: the farthest sideways offset a rule can reach.
+    pub fn width(&self) -> usize {
+        self.center().width
+    }
+
     pub fn tile(&self) -> T {
         let c = self.center();
         c.tiles[self.y * c.width + self.x]
@@ -108,6 +113,13 @@ mod tests {
         assert_eq!(n.get(0, 0), Some(Element::Sand));
         assert_eq!(n.get(0, 3), Some(Element::Stone));
         assert_eq!(n.get(1, 0), Some(Element::Empty));
+    }
+
+    #[test]
+    fn width_is_the_centre_chunk_width() {
+        let chunks = [Chunk::<Element>::new(6, 3, 0, 0)];
+        let g = grid(&chunks);
+        assert_eq!(Neighborhood::new(&g, 0, 0).width(), 6);
     }
 
     #[test]
