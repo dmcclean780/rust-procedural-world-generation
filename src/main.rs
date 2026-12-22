@@ -84,7 +84,7 @@ impl eframe::App for MyApp {
         egui::Panel::left("side_panel")
             .exact_size(300.0)
             .show(ui, |ui| {
-                self.create_left_control_panel(ui, ctx);
+                self.create_left_control_panel(ui);
             });
 
         // Side panels must be added before the central panel, which takes the remaining space.
@@ -99,7 +99,7 @@ impl eframe::App for MyApp {
             });
 
         egui::CentralPanel::default().show(ui, |ui| {
-            self.create_central_panel(ui, ctx);
+            self.create_central_panel(ui);
         });
 
         ctx.request_repaint();
@@ -155,7 +155,7 @@ impl MyApp {
         }
     }
 
-    fn create_left_control_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    fn create_left_control_panel(&mut self, ui: &mut egui::Ui) {
         ui.heading("Controls");
 
         ui.add(egui::Slider::new(&mut self.simulation_speed, 1..=100).text("Simulation Speed"));
@@ -270,7 +270,7 @@ impl MyApp {
         }
     }
 
-    fn create_central_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    fn create_central_panel(&mut self, ui: &mut egui::Ui) {
         self.viewport.set_texture_from_chunks(ui, &self.chunks);
 
         // Allocate a region for the viewport that can receive drag input
