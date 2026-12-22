@@ -79,22 +79,7 @@ impl<T: Tile> Chunk<T> {
                     match rule(&n, rng) {
                         Action::None => continue,
                         Action::Wait => waiting = true,
-                        Action::Become(tile) => changes.push(Change::Set {
-                            idx,
-                            seen: n.tile(),
-                            tile,
-                        }),
-                        Action::Swap { dx, dy } => {
-                            if let Some(to_seen) = n.get(dx, dy) {
-                                changes.extend(pair(&n, idx, dx, dy, to_seen, n.tile()));
-                            }
-                        }
-                        Action::Pair {
-                            dx,
-                            dy,
-                            tile,
-                            other,
-                        } => changes.extend(pair(&n, idx, dx, dy, tile, other)),
+                        action => changes.extend(change_for(&n, idx, action)),
                     }
                     break;
                 }
@@ -104,20 +89,25 @@ impl<T: Tile> Chunk<T> {
     }
 }
 
-/// Resolve "this tile becomes `tile`, the one at (dx, dy) becomes `to_tile`"; None if
-/// that neighbour isn't loaded.
-fn pair<T: Tile>(
-    n: &Neighborhood<T>,
-    idx: usize,
-    dx: isize,
-    dy: isize,
-    tile: T,
-    to_tile: T,
-) -> Option<Change<T>> {
+/// The concrete change an action asks for at `idx`; None if it reaches an unloaded tile
+/// or changes nothing.
+fn change_for<T: Tile>(n: &Neighborhood<T>, idx: usize, action: Action<T>) -> Option<Change<T>> {
+    let seen = n.tile();
+    let (dx, dy, tile, to_tile) = match action {
+        Action::None | Action::Wait => return None,
+        Action::Become(tile) => return Some(Change::Set { idx, seen, tile }),
+        Action::Swap { dx, dy } => (dx, dy, n.get(dx, dy)?, seen),
+        Action::Pair {
+            dx,
+            dy,
+            tile,
+            other,
+        } => (dx, dy, tile, other),
+    };
     let (to, to_seen) = (n.resolve(dx, dy)?, n.get(dx, dy)?);
     Some(Change::Pair {
         idx,
-        seen: n.tile(),
+        seen,
         tile,
         to,
         to_seen,
