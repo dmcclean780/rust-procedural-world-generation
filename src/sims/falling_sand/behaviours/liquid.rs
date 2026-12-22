@@ -1,31 +1,11 @@
 use rand::rngs::StdRng;
 
-use super::{lighter, random_sides, try_displace};
+use super::{lighter, spread_sideways, try_displace};
 use crate::engine::{Action, Tile, neighborhood::Neighborhood};
-
-/// Spread of a liquid with viscosity 0; each point of viscosity spreads one tile less.
-const MAX_SPREAD: u8 = 15;
 
 /// Spread sideways to the farthest lighter tile within reach, trying a random side first.
 pub fn flow<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
-    let Some(viscosity) = n.tile().viscosity() else {
-        return Action::None;
-    };
-    // Neighborhood reaches at most one chunk sideways.
-    let spread = (MAX_SPREAD.saturating_sub(viscosity) as usize).min(n.width()) as isize;
-    random_sides(rng)
-        .into_iter()
-        .find_map(|dir| farthest_lighter(n, dir, spread))
-        .map_or(Action::None, |dx| try_displace(n, dx, 0, rng))
-}
-
-/// The farthest offset `dir * d` (1 <= d <= spread) reachable through lighter tiles only.
-fn farthest_lighter<T: Tile>(n: &Neighborhood<T>, dir: isize, spread: isize) -> Option<isize> {
-    let me = n.tile();
-    (1..=spread)
-        .map(|d| d * dir)
-        .take_while(|&dx| lighter(me, n.get(dx, 0)))
-        .last()
+    spread_sideways(n, rng, lighter, try_displace)
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+pub mod gas;
 pub mod liquid;
 pub mod powder;
 pub mod reaction;
@@ -20,14 +21,20 @@ fn lighter<T: Tile>(mover: T, target: Option<T>) -> bool {
     target.is_some_and(|t| t.density() < mover.density())
 }
 
+/// Whether `t` is air or a gas: no denser than EMPTY.
+fn airy<T: Tile>(t: T) -> bool {
+    t.density() <= T::EMPTY.density()
+}
+
 /// Swap into (dx, dy) if it is lighter, with chance (mover - target) / mover: certain into
-/// empty space, slower the closer the two densities are (sand sinks slowly through water).
+/// air or gas, slower the closer the two densities are (sand sinks slowly through water).
 fn try_displace<T: Tile>(n: &Neighborhood<T>, dx: isize, dy: isize, rng: &mut StdRng) -> Action<T> {
     let (mover, target) = (n.tile(), n.get(dx, dy));
     match target {
         Some(t) if lighter(mover, target) => {
+            let certain = airy(t);
             let (m, t) = (mover.density() as f64, t.density() as f64);
-            if t == 0.0 || rng.random_bool((m - t) / m) {
+            if certain || rng.random_bool((m - t) / m) {
                 Action::Swap { dx, dy }
             } else {
                 Action::Wait // could move, didn't this time: try again next tick
@@ -35,6 +42,65 @@ fn try_displace<T: Tile>(n: &Neighborhood<T>, dx: isize, dy: isize, rng: &mut St
         }
         _ => Action::None,
     }
+}
+
+/// Whether gas `mover` may move into `target`: loaded, heavier, and not sealed.
+fn may_rise<T: Tile>(mover: T, target: Option<T>) -> bool {
+    target.is_some_and(|t| t.density() > mover.density() && t.permeability() > 0)
+}
+
+/// The gas mirror of `try_displace`: swap into (dx, dy) if `may_rise` allows it, with chance
+/// (target - mover) / target scaled by the target's permeability (steam seeps slowly through sand).
+fn try_rise<T: Tile>(n: &Neighborhood<T>, dx: isize, dy: isize, rng: &mut StdRng) -> Action<T> {
+    let (mover, target) = (n.tile(), n.get(dx, dy));
+    match target {
+        Some(t) if may_rise(mover, target) => {
+            let (m, d) = (mover.density() as f64, t.density() as f64);
+            let open = t.permeability() as f64 / u8::MAX as f64;
+            if rng.random_bool((d - m) / d * open) {
+                Action::Swap { dx, dy }
+            } else {
+                Action::Wait
+            }
+        }
+        _ => Action::None,
+    }
+}
+
+/// Spread of a fluid with viscosity 0; each point of viscosity spreads one tile less.
+const MAX_SPREAD: u8 = 15;
+
+/// Spread sideways to the farthest tile `may_enter` allows within reach, trying a random
+/// side first, and `try_move` there. Liquids and gases differ only in those two tests.
+fn spread_sideways<T: Tile>(
+    n: &Neighborhood<T>,
+    rng: &mut StdRng,
+    may_enter: fn(T, Option<T>) -> bool,
+    try_move: fn(&Neighborhood<T>, isize, isize, &mut StdRng) -> Action<T>,
+) -> Action<T> {
+    let Some(viscosity) = n.tile().viscosity() else {
+        return Action::None;
+    };
+    // Neighborhood reaches at most one chunk sideways.
+    let spread = (MAX_SPREAD.saturating_sub(viscosity) as usize).min(n.width()) as isize;
+    random_sides(rng)
+        .into_iter()
+        .find_map(|dir| farthest(n, dir, spread, may_enter))
+        .map_or(Action::None, |dx| try_move(n, dx, 0, rng))
+}
+
+/// The farthest offset `dir * d` (1 <= d <= spread) reachable through enterable tiles only.
+fn farthest<T: Tile>(
+    n: &Neighborhood<T>,
+    dir: isize,
+    spread: isize,
+    may_enter: fn(T, Option<T>) -> bool,
+) -> Option<isize> {
+    let me = n.tile();
+    (1..=spread)
+        .map(|d| d * dir)
+        .take_while(|&dx| may_enter(me, n.get(dx, 0)))
+        .last()
 }
 
 #[cfg(test)]
@@ -47,9 +113,10 @@ mod tests {
     };
     use rand::{SeedableRng, rngs::StdRng};
 
-    /// Densities 0 / 100 / 160 / 255, unrelated to falling sand's elements.
+    /// Densities 30 / 50 / 100 / 160 / 255, unrelated to falling sand's elements.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     enum D {
+        Gas,
         Empty,
         Light,
         Heavy,
@@ -68,7 +135,8 @@ mod tests {
         }
         fn density(self) -> u8 {
             match self {
-                D::Empty => 0,
+                D::Gas => 30,
+                D::Empty => 50,
                 D::Light => 100,
                 D::Heavy => 160,
                 D::Wall => 255,
@@ -108,6 +176,11 @@ mod tests {
     #[test]
     fn displacement_chance_is_scaled_by_density_gap() {
         assert_eq!(displace_rate(D::Empty), 1.0);
+        assert_eq!(
+            displace_rate(D::Gas),
+            1.0,
+            "gas is as easy to fall through as air"
+        );
         let into_light = displace_rate(D::Light); // (160 - 100) / 160 = 0.375
         assert!((into_light - 0.375).abs() < 0.05, "{into_light}");
         assert_eq!(displace_rate(D::Heavy), 0.0);

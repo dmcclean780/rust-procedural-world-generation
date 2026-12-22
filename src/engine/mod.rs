@@ -30,6 +30,12 @@ pub trait Tile: Copy + Eq + Debug + Send + Sync + 'static {
     fn density(self) -> u8 {
         if self == Self::EMPTY { 0 } else { u8::MAX }
     }
+
+    /// How easily a gas passes into this tile, 0 (sealed) to 255 (open). Only gas
+    /// behaviours read it; by default only EMPTY is open.
+    fn permeability(self) -> u8 {
+        if self == Self::EMPTY { u8::MAX } else { 0 }
+    }
 }
 
 /// A rule gets its tile's surroundings and a deterministic RNG for any random choice.
