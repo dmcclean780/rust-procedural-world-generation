@@ -276,3 +276,128 @@ impl ChunkList {
         (cx, cy)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn world(chunk_size: usize, chunks: i32) -> ChunkList {
+        ChunkList::new(chunk_size, chunk_size, chunks, chunks)
+    }
+
+    fn locate(w: &ChunkList, x: isize, y: isize) -> (ChunkCoord, usize) {
+        let (cw, ch) = (w.chunk_width as isize, w.chunk_height as isize);
+        let coord = (x.div_euclid(cw) as i32, y.div_euclid(ch) as i32);
+        (coord, (y.rem_euclid(ch) * cw + x.rem_euclid(cw)) as usize)
+    }
+
+    fn set(w: &mut ChunkList, x: isize, y: isize, kind: TileKind) {
+        let (coord, idx) = locate(w, x, y);
+        w.alive_chunks.get_mut(&coord).unwrap().tiles[idx] = kind;
+    }
+
+    fn get(w: &ChunkList, x: isize, y: isize) -> TileKind {
+        let (coord, idx) = locate(w, x, y);
+        w.alive_chunks[&coord].tiles[idx]
+    }
+
+    fn live_cells(w: &ChunkList, size: isize) -> Vec<(isize, isize)> {
+        let mut cells = Vec::new();
+        for y in 0..size {
+            for x in 0..size {
+                if get(w, x, y) == TileKind::GameOfLife {
+                    cells.push((x, y));
+                }
+            }
+        }
+        cells
+    }
+
+    #[test]
+    fn sand_falls_one_tile_per_update() {
+        let mut w = world(4, 2);
+        set(&mut w, 1, 0, TileKind::Sand);
+        w.update();
+        assert_eq!(get(&w, 1, 0), TileKind::Empty);
+        assert_eq!(get(&w, 1, 1), TileKind::Sand);
+    }
+
+    #[test]
+    fn sand_falls_across_chunk_boundary() {
+        let mut w = world(4, 2);
+        set(&mut w, 1, 3, TileKind::Sand);
+        w.update();
+        assert_eq!(get(&w, 1, 3), TileKind::Empty);
+        assert_eq!(get(&w, 1, 4), TileKind::Sand);
+    }
+
+    #[test]
+    fn sand_slides_diagonally_off_stone() {
+        let mut w = world(4, 2);
+        set(&mut w, 2, 1, TileKind::Sand);
+        set(&mut w, 2, 2, TileKind::Stone);
+        w.update();
+        assert_eq!(get(&w, 2, 1), TileKind::Empty);
+        let left = get(&w, 1, 2) == TileKind::Sand;
+        let right = get(&w, 3, 2) == TileKind::Sand;
+        assert!(left ^ right, "sand should land on exactly one diagonal");
+    }
+
+    #[test]
+    fn sand_rests_when_below_and_diagonals_blocked() {
+        let mut w = world(4, 2);
+        set(&mut w, 2, 1, TileKind::Sand);
+        for x in 1..=3 {
+            set(&mut w, x, 2, TileKind::Stone);
+        }
+        w.update();
+        assert_eq!(get(&w, 2, 1), TileKind::Sand);
+    }
+
+    #[test]
+    fn game_of_life_blinker_oscillates_across_chunk_edge() {
+        let mut w = world(4, 2);
+        // vertical blinker centred on the chunk corner column x=4
+        for y in 3..=5 {
+            set(&mut w, 4, y, TileKind::GameOfLife);
+        }
+        w.update();
+        assert_eq!(live_cells(&w, 8), vec![(3, 4), (4, 4), (5, 4)]);
+        w.update();
+        assert_eq!(live_cells(&w, 8), vec![(4, 3), (4, 4), (4, 5)]);
+    }
+
+    #[test]
+    fn game_of_life_block_is_still() {
+        let mut w = world(4, 2);
+        let block = vec![(3, 3), (4, 3), (3, 4), (4, 4)];
+        for &(x, y) in &block {
+            set(&mut w, x, y, TileKind::GameOfLife);
+        }
+        w.update();
+        assert_eq!(live_cells(&w, 8), block);
+    }
+
+    #[test]
+    fn update_creates_neighbours_around_dirty_chunks() {
+        let mut w = world(4, 1);
+        w.update();
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                assert!(w.get(&(dx, dy)).is_some(), "missing chunk ({dx},{dy})");
+            }
+        }
+    }
+
+    #[test]
+    fn cull_moves_far_chunks_to_dead_and_revive_brings_them_back() {
+        let mut w = world(4, 1);
+        w.get_or_create_chunk(10, 10);
+        w.cull_chunks(0, 0, 4, 4, 1);
+        assert!(w.get(&(10, 10)).is_none());
+        assert!(w.get(&(0, 0)).is_some());
+        let revived = w.revive_chunks_near_viewport(40, 40, 4, 4, 0);
+        assert_eq!(revived, vec![(10, 10)]);
+        assert!(w.get(&(10, 10)).is_some());
+    }
+}

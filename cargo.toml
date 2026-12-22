@@ -11,3 +11,9 @@ rayon = "1.11"
 
 [profile.release]
 debug = true
+
+[features]
+game-of-life = []
+
+[dev-dependencies]
+egui_kittest = "0.35"

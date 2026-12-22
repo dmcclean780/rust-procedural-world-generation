@@ -1,22 +1,14 @@
-use crate::math::{div_floor, euclidean_mod};
 use eframe::egui;
+use rust_procedural_world_generation::{
+    bresenham::plot_line,
+    chunk_list::ChunkList,
+    math::{div_floor, euclidean_mod},
+    tiles::tile_kind::TileKind,
+    viewport::Viewport,
+};
 
-mod action;
-mod bresenham;
-mod chunk;
-mod chunk_list;
-mod colors;
-mod math;
-mod tile_checks;
-mod tiles;
-mod viewport;
-
-use bresenham::plot_line;
-use chunk_list::ChunkList;
 use egui::{ComboBox, Pos2, Vec2};
 use std::time::Instant;
-use tiles::tile_kind::TileKind;
-use viewport::Viewport;
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {

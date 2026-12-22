@@ -113,3 +113,44 @@ fn get_tile(
         None
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chunk(x: i32, y: i32) -> Chunk {
+        Chunk::new(4, 4, x, y, true)
+    }
+
+    #[test]
+    fn below_inside_chunk_is_same_chunk() {
+        let c = chunk(0, 0);
+        assert_eq!(below_tile(1, 1, &c, &[]), Some((9, false, (0, 0))));
+    }
+
+    #[test]
+    fn below_bottom_row_crosses_into_chunk_below() {
+        let c = chunk(0, 0);
+        let below = chunk(0, 1);
+        assert_eq!(below_tile(2, 3, &c, &[&below]), Some((2, true, (0, 1))));
+    }
+
+    #[test]
+    fn crossing_into_missing_chunk_is_none() {
+        let c = chunk(0, 0);
+        assert_eq!(below_tile(2, 3, &c, &[]), None);
+    }
+
+    #[test]
+    fn diagonals_cross_sideways_and_corner() {
+        let c = chunk(0, 0);
+        let right = chunk(1, 0);
+        let left = chunk(-1, 0);
+        let below_right = chunk(1, 1);
+        let neighbors = [&right, &left, &below_right];
+        assert_eq!(below_right_tile(1, 1, &c, &neighbors), Some((10, false, (0, 0))));
+        assert_eq!(below_right_tile(3, 1, &c, &neighbors), Some((8, true, (1, 0))));
+        assert_eq!(below_left_tile(0, 1, &c, &neighbors), Some((11, true, (-1, 0))));
+        assert_eq!(below_right_tile(3, 3, &c, &neighbors), Some((0, true, (1, 1))));
+    }
+}

@@ -23,3 +23,35 @@ pub fn plot_line(mut x0: isize, mut y0: isize, x1: isize, y1: isize) -> Vec<(isi
 
     points
 }
+#[cfg(test)]
+mod tests {
+    use super::plot_line;
+
+    #[test]
+    fn single_point_line_is_that_point() {
+        assert_eq!(plot_line(2, -3, 2, -3), vec![(2, -3)]);
+    }
+
+    #[test]
+    fn horizontal_and_vertical_lines_include_both_ends() {
+        assert_eq!(plot_line(0, 0, 3, 0), vec![(0, 0), (1, 0), (2, 0), (3, 0)]);
+        assert_eq!(plot_line(0, 0, 0, -2), vec![(0, 0), (0, -1), (0, -2)]);
+    }
+
+    #[test]
+    fn diagonal_line_steps_both_axes() {
+        assert_eq!(plot_line(0, 0, -2, 2), vec![(0, 0), (-1, 1), (-2, 2)]);
+    }
+
+    #[test]
+    fn steep_line_is_continuous_and_ends_at_target() {
+        let points = plot_line(0, 0, 1, 3);
+        assert_eq!(points.first(), Some(&(0, 0)));
+        assert_eq!(points.last(), Some(&(1, 3)));
+        assert_eq!(points.len(), 4);
+        for pair in points.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            assert!((a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1);
+        }
+    }
+}
