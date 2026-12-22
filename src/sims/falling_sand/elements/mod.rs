@@ -1,12 +1,16 @@
+mod alcohol;
 mod empty;
 mod oil;
 mod sand;
+mod spirit;
 mod stone;
 mod water;
 
+pub use alcohol::Alcohol;
 pub use empty::Empty;
 pub use oil::Oil;
 pub use sand::Sand;
+pub use spirit::Spirit;
 pub use stone::Stone;
 pub use water::Water;
 

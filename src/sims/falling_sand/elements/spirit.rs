@@ -1,0 +1,20 @@
+use super::Material;
+use crate::{
+    engine::Rule,
+    sims::falling_sand::{
+        Element,
+        behaviours::{liquid, powder},
+    },
+};
+
+/// Alcohol and water mixed: between the two in weight and thickness.
+pub struct Spirit;
+
+impl Material for Spirit {
+    const LABEL: &'static str = "Spirit";
+    const RGBA: [u8; 4] = [120, 170, 235, 255];
+    const DENSITY: u8 = 85;
+    const RULES: &'static [Rule<Element>] =
+        &[powder::fall_down, powder::fall_diagonal, liquid::flow];
+    const VISCOSITY: Option<u8> = Some(9);
+}

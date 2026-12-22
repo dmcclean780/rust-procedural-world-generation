@@ -1,8 +1,10 @@
 mod behaviours;
 mod elements;
 
-use crate::engine::{Rule, Tile};
+use crate::engine::{Action, Rule, Tile, neighborhood::Neighborhood};
+use behaviours::reaction::{self, Reaction};
 use elements::Material;
+use rand::rngs::StdRng;
 
 /// Declares the `Element` enum from a list of element names. Each name must match a
 /// struct in `elements` that implements `Material`; that struct defines the element.
@@ -45,7 +47,21 @@ macro_rules! elements {
     };
 }
 
-elements!(Empty, Sand, Stone, Water, Oil);
+elements!(Empty, Sand, Stone, Water, Oil, Alcohol, Spirit);
+
+/// Every reaction, each declared once. The first element of a recipe carries `react`.
+const REACTIONS: &[Reaction<Element>] = &[Reaction {
+    a: Element::Alcohol,
+    b: Element::Water,
+    a_becomes: Element::Spirit,
+    b_becomes: Element::Spirit,
+    chance: 0.05,
+}];
+
+/// The reaction rule for falling sand's elements (rules are plain fns, so the table is fixed here).
+fn react(n: &Neighborhood<Element>, rng: &mut StdRng) -> Action<Element> {
+    reaction::react(REACTIONS, n, rng)
+}
 
 impl Tile for Element {
     const EMPTY: Self = Element::Empty;
@@ -78,7 +94,12 @@ mod tests {
     #[test]
     fn palette_lists_every_element_once_in_order() {
         let labels: Vec<_> = Element::PALETTE.iter().map(|&(_, label)| label).collect();
-        assert_eq!(labels, ["Empty", "Sand", "Stone", "Water", "Oil"]);
+        assert_eq!(
+            labels,
+            [
+                "Empty", "Sand", "Stone", "Water", "Oil", "Alcohol", "Spirit"
+            ]
+        );
         let tiles: Vec<_> = Element::PALETTE.iter().map(|&(tile, _)| tile).collect();
         assert_eq!(
             tiles,
@@ -87,7 +108,9 @@ mod tests {
                 Element::Sand,
                 Element::Stone,
                 Element::Water,
-                Element::Oil
+                Element::Oil,
+                Element::Alcohol,
+                Element::Spirit
             ]
         );
     }
@@ -105,18 +128,22 @@ mod tests {
     }
 
     #[test]
-    fn only_water_and_oil_are_liquids() {
+    fn liquids_have_a_viscosity_and_solids_do_not() {
         assert_eq!(Element::Water.viscosity(), Some(10));
+        assert_eq!(Element::Alcohol.viscosity(), Some(8));
+        assert_eq!(Element::Spirit.viscosity(), Some(9));
         for e in [Element::Empty, Element::Sand, Element::Stone] {
             assert_eq!(e.viscosity(), None, "{e:?}");
         }
     }
 
     #[test]
-    fn densities_order_empty_oil_water_sand_stone() {
+    fn densities_order_empty_alcohol_oil_spirit_water_sand_stone() {
         let d: Vec<u8> = [
             Element::Empty,
+            Element::Alcohol,
             Element::Oil,
+            Element::Spirit,
             Element::Water,
             Element::Sand,
             Element::Stone,
@@ -124,7 +151,7 @@ mod tests {
         .iter()
         .map(|e| e.density())
         .collect();
-        assert_eq!(d, [0, 80, 100, 160, 255]);
+        assert_eq!(d, [0, 70, 80, 85, 100, 160, 255]);
     }
 
     #[test]
@@ -151,8 +178,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn oil_floats_up_through_water() {
+    /// One `light` tile at the bottom of a 1-wide shaft under 5 `heavy` ends on top.
+    fn floats_up_through(light: Element, heavy: Element) {
         let mut w: World<Element> = World::new(8, 8, 1, 2).with_seed(3);
         for x in 0..8 {
             w.set_tile(x, 10, Element::Stone);
@@ -161,18 +188,93 @@ mod tests {
             w.set_tile(2, y, Element::Stone); // a 1-wide shaft at x = 3
             w.set_tile(4, y, Element::Stone);
         }
-        w.set_tile(3, 9, Element::Oil); // oil at the bottom, 5 water above
+        w.set_tile(3, 9, light);
         for y in 4..9 {
-            w.set_tile(3, y, Element::Water);
+            w.set_tile(3, y, heavy);
         }
         for _ in 0..100 {
             w.update();
         }
-        assert_eq!(w.tile(3, 4), Some(Element::Oil), "oil rose to the top");
+        assert_eq!(w.tile(3, 4), Some(light), "{light:?} rose to the top");
         assert!(
-            (5..10).all(|y| w.tile(3, y) == Some(Element::Water)),
-            "water sank below it"
+            (5..10).all(|y| w.tile(3, y) == Some(heavy)),
+            "{heavy:?} sank below it"
         );
+    }
+
+    #[test]
+    fn oil_floats_up_through_water() {
+        floats_up_through(Element::Oil, Element::Water);
+    }
+
+    #[test]
+    fn alcohol_floats_up_through_oil() {
+        floats_up_through(Element::Alcohol, Element::Oil);
+    }
+
+    #[test]
+    fn alcohol_poured_on_water_mixes_into_spirit() {
+        let mut w: World<Element> = World::new(8, 8, 2, 2).with_seed(4);
+        for x in 0..=11 {
+            w.set_tile(x, 10, Element::Stone); // floor
+        }
+        for y in 0..10 {
+            w.set_tile(0, y, Element::Stone); // walls; interior is x 1..=10
+            w.set_tile(11, y, Element::Stone);
+        }
+        for x in 1..=10 {
+            for y in 6..=9 {
+                w.set_tile(x, y, Element::Water);
+            }
+            w.set_tile(x, 5, Element::Alcohol);
+        }
+        for _ in 0..200 {
+            w.update();
+        }
+        let spirit = count(&w, Element::Spirit);
+        assert!(
+            spirit >= 10,
+            "at least half the alcohol mixed: {spirit} spirit"
+        );
+        assert_eq!(
+            10 - count(&w, Element::Alcohol),
+            spirit / 2,
+            "each pair made two spirit"
+        );
+    }
+
+    #[test]
+    fn alcohol_and_water_mix_two_in_two_out() {
+        let mut w: World<Element> = World::new(4, 4, 4, 4).with_seed(9);
+        let mut rng = StdRng::seed_from_u64(22);
+        for y in 0..12 {
+            for x in 0..16 {
+                let e = match rng.random_range(0..10) {
+                    0..=2 => Element::Alcohol,
+                    3..=5 => Element::Water,
+                    6 => Element::Stone,
+                    _ => Element::Empty,
+                };
+                w.set_tile(x, y, e);
+            }
+        }
+        for x in -4..20 {
+            w.set_tile(x, 15, Element::Stone);
+        }
+        let liquids = |w: &World<Element>| {
+            let (a, wa, s) = (
+                count(w, Element::Alcohol),
+                count(w, Element::Water),
+                count(w, Element::Spirit),
+            );
+            (a + wa + s, a as isize - wa as isize) // pairs consume one of each
+        };
+        let start = liquids(&w);
+        for _ in 0..200 {
+            w.update();
+            assert_eq!(liquids(&w), start);
+        }
+        assert!(count(&w, Element::Spirit) > 0, "some mixing happened");
     }
 
     #[test]
