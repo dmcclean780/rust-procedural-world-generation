@@ -1,4 +1,4 @@
-use crate::{action::Action, tiles::tile_kind::TileKind};
+use crate::{engine::action::Action, tiles::tile_kind::TileKind};
 use rand::prelude::*;
 
 pub struct Chunk {

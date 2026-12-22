@@ -1,5 +1,5 @@
 use crate::{
-    action::Action, chunk::Chunk, tile_checks::{below_tile, below_right_tile, below_left_tile},
+    engine::{action::Action, chunk::Chunk, neighborhood::{below_tile, below_right_tile, below_left_tile}},
     tiles::tile_kind::TileKind,
 };
 

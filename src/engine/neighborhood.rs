@@ -1,4 +1,4 @@
-use crate::chunk::Chunk;
+use crate::engine::chunk::Chunk;
 
 pub fn below_tile(
     x: usize,

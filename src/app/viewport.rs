@@ -1,6 +1,6 @@
 use egui::{ColorImage, TextureHandle, TextureOptions};
 
-use crate::{chunk_list::ChunkList, colors::COLORS_RGBA, tiles::tile_kind::TileKind, math::{div_floor, euclidean_mod}};
+use crate::{engine::world::ChunkList, colors::COLORS_RGBA, tiles::tile_kind::TileKind, engine::grid_math::{div_floor, euclidean_mod}};
 
 pub struct Viewport {
     pub width_pixels: usize,

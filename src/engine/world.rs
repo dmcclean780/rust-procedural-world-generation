@@ -1,6 +1,5 @@
 use crate::{
-    action::Action,
-    chunk::{Chunk},
+    engine::{action::Action, chunk::Chunk},
     tiles::tile_kind::TileKind,
 };
 use rayon::prelude::*;

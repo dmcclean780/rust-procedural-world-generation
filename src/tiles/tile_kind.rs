@@ -1,5 +1,5 @@
 
-use crate::{action::Action, chunk::Chunk, colors::Colors, tiles::{empty::Empty, game_of_life::GameOfLife, powder::Powder, base_elements::{Sand, Stone}}};
+use crate::{engine::{action::Action, chunk::Chunk}, colors::Colors, tiles::{empty::Empty, game_of_life::GameOfLife, powder::Powder, base_elements::{Sand, Stone}}};
 
 pub type Rule = fn(usize, usize, &Chunk, &[&Chunk]) -> Action;
 

@@ -1,14 +1,14 @@
 use eframe::egui;
 use rust_procedural_world_generation::{
-    bresenham::plot_line,
-    chunk_list::ChunkList,
-    math::{div_floor, euclidean_mod},
+    app::{frame_timer::FrameTimer, viewport::Viewport},
+    engine::{
+        grid_math::{div_floor, euclidean_mod, plot_line},
+        world::ChunkList,
+    },
     tiles::tile_kind::TileKind,
-    viewport::Viewport,
 };
 
 use egui::{ComboBox, Pos2, Vec2};
-use std::time::Instant;
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -308,32 +308,5 @@ impl MyApp {
                 egui::Color32::WHITE,
             );
         }
-    }
-}
-
-struct FrameTimer {
-    last_frame: Instant,
-    fps: f32,
-}
-
-impl FrameTimer {
-    fn new() -> Self {
-        Self {
-            last_frame: Instant::now(),
-            fps: 0.0,
-        }
-    }
-
-    fn tick(&mut self) {
-        let now = Instant::now();
-        let delta = now.duration_since(self.last_frame);
-        self.last_frame = now;
-
-        // Compute instantaneous FPS
-        self.fps = 1.0 / delta.as_secs_f32();
-    }
-
-    fn get_fps(&self) -> f32 {
-        self.fps
     }
 }

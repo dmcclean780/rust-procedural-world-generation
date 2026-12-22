@@ -1,4 +1,4 @@
-use crate::{chunk::Chunk, colors::Colors, tiles::tile_kind::TileKind, action::Action};
+use crate::{engine::{action::Action, chunk::Chunk}, colors::Colors, tiles::tile_kind::TileKind};
 
 pub struct GameOfLife;
 
