@@ -116,8 +116,7 @@ impl MyApp {
         // Compute the interval: higher speed = smaller interval
         let interval = 101 - speed; // Maps 1-100 to 100-1
         // Update every `interval` frames
-        let should_update = self.simulation_running && (self.current_frame % interval as u64 == 0);
-        should_update
+        self.simulation_running && self.current_frame.is_multiple_of(interval as u64)
     }
 
     fn tile_kind_selector(&mut self, ui: &mut egui::Ui) {
@@ -138,15 +137,15 @@ impl MyApp {
     fn update_if_needed(&mut self) {
         if self.should_update() {
             self.chunks.revive_chunks_near_viewport(
-                self.viewport.offset_x as isize / self.viewport.scale as isize,
-                self.viewport.offset_y as isize / self.viewport.scale as isize,
+                self.viewport.offset_x / self.viewport.scale as isize,
+                self.viewport.offset_y / self.viewport.scale as isize,
                 self.viewport.width_tiles,
                 self.viewport.height_tiles,
                 self.viewport.buffer_chunks, // buffer chunks
             );
             self.chunks.cull_chunks(
-                self.viewport.offset_x as isize / self.viewport.scale as isize,
-                self.viewport.offset_y as isize / self.viewport.scale as isize,
+                self.viewport.offset_x / self.viewport.scale as isize,
+                self.viewport.offset_y / self.viewport.scale as isize,
                 self.viewport.width_tiles,
                 self.viewport.height_tiles,
                 self.viewport.buffer_chunks, // buffer chunks
@@ -259,7 +258,7 @@ impl MyApp {
                         .alive_chunks
                         .get_mut(&(chunk_x as i32, chunk_y as i32))
                     {
-                        let idx = local_y as usize * chunk.width + local_x as usize;
+                        let idx = local_y * chunk.width + local_x;
                         if idx < chunk.tiles.len() {
                             chunk.tiles[idx] = self.brush_element;
                             chunk.mark_dirty();

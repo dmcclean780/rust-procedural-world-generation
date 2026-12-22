@@ -65,8 +65,8 @@ fn get_tile(
 ) -> Option<(usize, bool, (i32, i32))> {
     let mut next_y = y as i32 + offset_y;
     let mut next_x = x as i32 + offset_x;
-    let mut chunk_x = chunk.x as i32;
-    let mut chunk_y = chunk.y as i32;
+    let mut chunk_x = chunk.x;
+    let mut chunk_y = chunk.y;
 
     let crossed_y = next_y >= chunk.height as i32 || next_y < 0;
     let crossed_x = next_x >= chunk.width as i32 || next_x < 0;
@@ -93,7 +93,7 @@ fn get_tile(
 
     if !cross_chunk {
         let next_idx = (next_y * chunk.width as i32 + next_x) as usize;
-        return Some((next_idx, false, (chunk.x as i32, chunk.y as i32)));
+        return Some((next_idx, false, (chunk.x, chunk.y)));
     }
 
     // Find neighbor chunk

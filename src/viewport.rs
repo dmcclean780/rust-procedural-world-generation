@@ -53,8 +53,8 @@ impl Viewport {
     ) -> Vec<u8> {
         let mut buffer = vec![0u8; self.width_pixels * self.height_pixels * 4];
         let scale = self.scale as isize;
-        let chunk_w = alive_chunks.chunk_width as usize;
-        let chunk_h = alive_chunks.chunk_height as usize;
+        let chunk_w = alive_chunks.chunk_width;
+        let chunk_h = alive_chunks.chunk_height;
 
         for pixel_y in 0..self.height_pixels {
             for pixel_x in 0..self.width_pixels {
@@ -67,12 +67,12 @@ impl Viewport {
                 let chunk_y = div_floor(world_tile_y, chunk_h as isize);
 
                 // Local coordinates inside the chunk
-                let local_x = euclidean_mod(world_tile_x, chunk_w) ;
+                let local_x = euclidean_mod(world_tile_x, chunk_w);
                 let local_y = euclidean_mod(world_tile_y, chunk_h);
 
                 let tile = alive_chunks
                     .get(&(chunk_x as i32, chunk_y as i32))
-                    .map(|c| c.tiles[local_y as usize * c.width + local_x as usize])
+                    .map(|c| c.tiles[local_y * c.width + local_x])
                     .unwrap_or(TileKind::Empty);
 
                 // Convert tile to RGBA

@@ -20,7 +20,7 @@ impl Colors {
             ^ (self.as_u8() as u32).wrapping_mul(362437);
 
         // Alpha in 180–255 range
-        (180 + (hash % 76) as u8)
+        180 + (hash % 76) as u8
     }
 }
 

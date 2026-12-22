@@ -42,8 +42,8 @@ impl GameOfLife {
                     };
 
                     // Compute local coordinates in that neighbor chunk
-                    local_x = (nx - chunk_offset_x * chunk.width as isize) as isize;
-                    local_y = (ny - chunk_offset_y * chunk.height as isize) as isize;
+                    local_x = nx - chunk_offset_x * chunk.width as isize;
+                    local_y = ny - chunk_offset_y * chunk.height as isize;
 
                     // Look up the chunk by offset
                     let neighbor_coord = (
@@ -81,7 +81,7 @@ impl GameOfLife {
     pub fn death_rule(x: usize, y: usize, chunk: &Chunk, neighbors: &[&Chunk]) -> Action {
         let idx = y * chunk.width + x;
         let live_neighbors = GameOfLife::count_live_neighbors(x, y, chunk, neighbors);
-        if live_neighbors < 2 || live_neighbors > 3 {
+        if !(2..=3).contains(&live_neighbors) {
             return Action::Destroy(idx);
         }
         Action::None

@@ -196,15 +196,15 @@ impl ChunkList {
         // Compute the min/max chunk coords we want to keep alive
         let min_chunk_x =
             ((viewport_x / self.chunk_width as isize) - buffer_chunks as isize) as i32;
-        let max_chunk_x = ((viewport_x / self.chunk_width as isize) as i32
+        let max_chunk_x = (viewport_x / self.chunk_width as isize) as i32
             + viewport_tile_width as i32 / self.chunk_width as i32
-            + buffer_chunks as i32) as i32;
+            + buffer_chunks as i32;
 
         let min_chunk_y =
             ((viewport_y / self.chunk_height as isize) - buffer_chunks as isize) as i32;
-        let max_chunk_y = ((viewport_y / self.chunk_height as isize) as i32
+        let max_chunk_y = (viewport_y / self.chunk_height as isize) as i32
             + viewport_tile_height as i32 / self.chunk_height as i32
-            + buffer_chunks as i32) as i32;
+            + buffer_chunks as i32;
 
         // Iterate over alive chunks and move ones outside the bounds
         let mut to_remove = Vec::new();
@@ -235,15 +235,15 @@ impl ChunkList {
     ) -> Vec<ChunkCoord> {
         let min_chunk_x =
             ((viewport_x / self.chunk_width as isize) - buffer_chunks as isize) as i32;
-        let max_chunk_x = ((viewport_x / self.chunk_width as isize) as i32
+        let max_chunk_x = (viewport_x / self.chunk_width as isize) as i32
             + viewport_tile_width as i32 / self.chunk_width as i32
-            + buffer_chunks as i32) as i32;
+            + buffer_chunks as i32;
 
         let min_chunk_y =
             ((viewport_y / self.chunk_height as isize) - buffer_chunks as isize) as i32;
-        let max_chunk_y = ((viewport_y / self.chunk_height as isize) as i32
+        let max_chunk_y = (viewport_y / self.chunk_height as isize) as i32
             + viewport_tile_height as i32 / self.chunk_height as i32
-            + buffer_chunks as i32) as i32;
+            + buffer_chunks as i32;
 
         let mut revived = Vec::new();
 
