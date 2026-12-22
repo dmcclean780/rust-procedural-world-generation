@@ -166,6 +166,15 @@ impl<T: Tile> World<T> {
         self.set_at(coord, idx, tile);
     }
 
+    /// The smallest and largest alive chunk coordinates, or None if nothing is loaded.
+    pub fn loaded_bounds(&self) -> Option<(ChunkCoord, ChunkCoord)> {
+        let mut coords = self.alive_chunks.keys().copied();
+        let first = coords.next()?;
+        Some(coords.fold((first, first), |(min, max), (x, y)| {
+            ((min.0.min(x), min.1.min(y)), (max.0.max(x), max.1.max(y)))
+        }))
+    }
+
     pub fn get(&self, coord: &ChunkCoord) -> Option<&Chunk<T>> {
         self.alive_chunks.get(coord)
     }
@@ -500,6 +509,14 @@ mod tests {
         let mut revived = w.revive_chunks_near_viewport(-1, 0, 4, 4, 0);
         revived.sort_unstable();
         assert_eq!(revived, vec![(-1, 0), (0, 0)]);
+    }
+
+    #[test]
+    fn loaded_bounds_spans_alive_chunks() {
+        assert_eq!(world(4, 0).loaded_bounds(), None);
+        let mut w = world(4, 2);
+        w.get_or_create_chunk(-3, 5);
+        assert_eq!(w.loaded_bounds(), Some(((-3, 0), (1, 5))));
     }
 
     #[test]

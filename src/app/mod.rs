@@ -42,41 +42,38 @@ pub struct App<T: Tile> {
 
 impl<T: Tile> Default for App<T> {
     fn default() -> Self {
-        let scale = 4;
-        let viewport_width = 1280;
-        let viewport_height = 720;
-
-        let chunk_width = 32;
-        let chunk_height = 32;
-        let chunk_x_num = 32;
-        let chunk_y_num = 32;
-        let buffer_chunks = 32;
-
-        let starting_speed = 100;
-        let initial_run_state = true;
-
-        // Create viewport
-        let viewport = Viewport::new(viewport_width, viewport_height, scale, buffer_chunks);
-
-        Self {
-            viewport,
-            world: World::new(chunk_width, chunk_height, chunk_x_num, chunk_y_num)
-                .with_seed(rand::random()),
-            simulation_running: initial_run_state,
-            simulation_speed: starting_speed,
-            current_frame: 0,
-            frame_timer: FrameTimer::new(),
-            brush_size: 3,
-            last_mouse_pos: None,
-            brush_element: T::DEFAULT_BRUSH,
-        }
+        let (scale, buffer_chunks) = (4, 32);
+        let viewport = Viewport::new(1280, 720, scale, buffer_chunks);
+        let world = World::new(32, 32, 32, 32).with_seed(rand::random());
+        Self::new(viewport, world)
     }
 }
 
 impl<T: Tile> eframe::App for App<T> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = &ui.ctx().clone();
-        self.viewport.init_texture(ctx);
+        self.show(ui);
+    }
+}
+
+impl<T: Tile> App<T> {
+    pub fn new(viewport: Viewport, world: World<T>) -> Self {
+        Self {
+            viewport,
+            world,
+            simulation_running: true,
+            simulation_speed: 100,
+            current_frame: 0,
+            frame_timer: FrameTimer::new(),
+            brush_size: 3,
+            brush_element: T::DEFAULT_BRUSH,
+            last_mouse_pos: None,
+        }
+    }
+
+    /// Draw one frame and advance the simulation if it is due.
+    pub fn show(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        self.viewport.init_texture(&ctx);
 
         self.update_if_needed();
 
@@ -106,9 +103,7 @@ impl<T: Tile> eframe::App for App<T> {
         self.current_frame = self.current_frame.wrapping_add(1);
         self.frame_timer.tick();
     }
-}
 
-impl<T: Tile> App<T> {
     fn should_update(&self) -> bool {
         self.simulation_running && update_due(self.simulation_speed, self.current_frame)
     }
@@ -138,14 +133,8 @@ impl<T: Tile> App<T> {
         ui.heading("Controls");
 
         ui.add(egui::Slider::new(&mut self.simulation_speed, 1..=100).text("Simulation Speed"));
-        if ui
-            .button(if self.simulation_running {
-                "Pause"
-            } else {
-                "Run"
-            })
-            .clicked()
-        {
+        let label = if self.simulation_running { "Pause" } else { "Run" };
+        if ui.button(label).clicked() {
             self.simulation_running = !self.simulation_running;
         }
 
@@ -162,56 +151,30 @@ impl<T: Tile> App<T> {
         ui.label(format!("FPS: {:.1}", self.frame_timer.get_fps()));
     }
 
-    fn calculate_max_pixel_coord(&self, max_chunk_x: i32, max_chunk_y: i32) -> (i32, i32) {
-        let max_pixels_x =
-            (max_chunk_x + 1) * self.world.chunk_width as i32 * self.viewport.scale as i32
-                - self.viewport.width_pixels as i32;
-        let max_pixels_y =
-            (max_chunk_y + 1) * self.world.chunk_height as i32 * self.viewport.scale as i32
-                - self.viewport.height_pixels as i32;
-        (max_pixels_x, max_pixels_y)
-    }
-
-    fn calculate_min_pixel_coord(&self, min_chunk_x: i32, min_chunk_y: i32) -> (i32, i32) {
-        let min_pixels_x =
-            min_chunk_x * self.world.chunk_width as i32 * self.viewport.scale as i32;
-        let min_pixels_y =
-            min_chunk_y * self.world.chunk_height as i32 * self.viewport.scale as i32;
-        (min_pixels_x, min_pixels_y)
-    }
-
+    /// Pan by a drag `delta`, keeping the view inside the loaded chunks.
     fn move_viewport(&mut self, delta: Vec2) {
-        let mut min_chunk_x = i32::MAX;
-        let mut min_chunk_y = i32::MAX;
-        let mut max_chunk_x = i32::MIN;
-        let mut max_chunk_y = i32::MIN;
+        let Some((min, max)) = self.world.loaded_bounds() else {
+            return;
+        };
+        let chunk_px_x = (self.world.chunk_width * self.viewport.scale) as isize;
+        let chunk_px_y = (self.world.chunk_height * self.viewport.scale) as isize;
+        let min_x = min.0 as isize * chunk_px_x;
+        let min_y = min.1 as isize * chunk_px_y;
+        let max_x = (max.0 as isize + 1) * chunk_px_x - self.viewport.width_pixels as isize;
+        let max_y = (max.1 as isize + 1) * chunk_px_y - self.viewport.height_pixels as isize;
 
-        for (&(chunk_x, chunk_y), _) in self.world.iter() {
-            min_chunk_x = min_chunk_x.min(chunk_x);
-            min_chunk_y = min_chunk_y.min(chunk_y);
-            max_chunk_x = max_chunk_x.max(chunk_x);
-            max_chunk_y = max_chunk_y.max(chunk_y);
-        }
-
-        // Convert chunk coordinates to pixel bounds
-        let (min_pixels_x, min_pixels_y) = self.calculate_min_pixel_coord(min_chunk_x, min_chunk_y);
-        let (max_pixels_x, max_pixels_y) = self.calculate_max_pixel_coord(max_chunk_x, max_chunk_y);
-
-        // Update offsets based on mouse drag
-        self.viewport.offset_x = ((self.viewport.offset_x - delta.x as isize) as i32)
-            .clamp(min_pixels_x, max_pixels_x) as isize;
-
-        self.viewport.offset_y = ((self.viewport.offset_y - delta.y as isize) as i32)
-            .clamp(min_pixels_y, max_pixels_y) as isize;
+        // max can fall below min when the loaded area is smaller than the view.
+        self.viewport.offset_x = (self.viewport.offset_x - delta.x as isize).clamp(min_x, max_x.max(min_x));
+        self.viewport.offset_y = (self.viewport.offset_y - delta.y as isize).clamp(min_y, max_y.max(min_y));
     }
 
+    /// Stamp the brush along the line between two viewport-pixel positions.
     pub fn paint_line(&mut self, start: Pos2, end: Pos2, brush_size: usize) {
         let (start_tile_x, start_tile_y) =
             self.viewport.screen_to_tile(start.x.floor() as isize, start.y.floor() as isize);
         let (end_tile_x, end_tile_y) =
             self.viewport.screen_to_tile(end.x.floor() as isize, end.y.floor() as isize);
 
-        // Bresenham line
         let line_points = plot_line(start_tile_x, start_tile_y, end_tile_x, end_tile_y);
         let brush_radius = (brush_size / 2) as isize;
 
@@ -235,34 +198,30 @@ impl<T: Tile> App<T> {
             ),
             egui::Sense::click_and_drag(),
         );
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "World view"));
 
-        // Handle right-click drag
-        if response.dragged_by(egui::PointerButton::Secondary) {
-            let delta = response.drag_delta();
+        // Act from the moment a button goes down on the view, not after egui's drag threshold,
+        // so a click paints a dot and strokes and pans start where the pointer was pressed.
+        let held_on_view = response.is_pointer_button_down_on();
+        let (primary, secondary, pointer_delta) = ui.input(|i| {
+            (i.pointer.primary_down(), i.pointer.secondary_down(), i.pointer.delta())
+        });
 
-            self.move_viewport(delta);
+        if held_on_view && secondary {
+            self.move_viewport(pointer_delta);
         }
 
-        if response.dragged_by(egui::PointerButton::Primary) {
-            if let Some(mouse_pos) = response.hover_pos() {
-                let local_pos = mouse_pos - rect.min;
-                let mouse_pos = Pos2::new(local_pos.x, local_pos.y);
-                if let Some(last) = self.last_mouse_pos {
-                    // Draw line between last and current mouse positions
-                    self.paint_line(last, mouse_pos, self.brush_size);
-                } else {
-                    // First paint (single point)
-                    //self.paint(mouse_pos, self.brush_size);
-                }
-                // Update last mouse position
+        match response.interact_pointer_pos() {
+            Some(pointer) if held_on_view && primary => {
+                let mouse_pos = (pointer - rect.min).to_pos2();
+                // The first frame of a stroke paints a single point.
+                let last = self.last_mouse_pos.unwrap_or(mouse_pos);
+                self.paint_line(last, mouse_pos, self.brush_size);
                 self.last_mouse_pos = Some(mouse_pos);
             }
-        } else {
-            // Reset when not dragging
-            self.last_mouse_pos = None;
+            _ => self.last_mouse_pos = None,
         }
 
-        // Draw the texture inside the allocated rectangle
         if let Some(texture) = &self.viewport.texture {
             ui.painter().image(
                 texture.id(),
@@ -277,6 +236,19 @@ impl<T: Tile> App<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sims::falling_sand::SandTile;
+    use egui_kittest::{kittest::Queryable, Harness};
+
+    /// A 2x2-chunk world of 8x8 tiles shown 2px per tile in a 32x16px viewport.
+    fn small_app() -> App<SandTile> {
+        App::new(Viewport::new(32, 16, 2, 1), World::new(8, 8, 2, 2).with_seed(1))
+    }
+
+    fn harness(app: App<SandTile>) -> Harness<'static, App<SandTile>> {
+        Harness::builder()
+            .with_size(Vec2::new(800.0, 300.0))
+            .build_ui_state(|ui, app: &mut App<SandTile>| app.show(ui), app)
+    }
 
     #[test]
     fn top_speed_updates_every_frame() {
@@ -287,5 +259,173 @@ mod tests {
     fn lowest_speed_updates_every_hundredth_frame() {
         let due: Vec<u64> = (0..250).filter(|&f| update_due(1, f)).collect();
         assert_eq!(due, vec![0, 100, 200]);
+    }
+
+    #[test]
+    fn paused_app_never_updates() {
+        let mut app = small_app();
+        app.simulation_running = false;
+        assert!(!app.should_update());
+        app.simulation_running = true;
+        assert!(app.should_update());
+    }
+
+    #[test]
+    fn paint_line_stamps_brush_along_the_line() {
+        let mut app = small_app();
+        app.brush_element = SandTile::Stone;
+        // pixels (2,2) -> (8,2) are tiles (1,1) -> (4,1); brush 3 covers rows 0..=2
+        app.paint_line(Pos2::new(2.0, 2.0), Pos2::new(8.0, 2.0), 3);
+        for x in 0..=5 {
+            for y in 0..=2 {
+                assert_eq!(app.world.tile(x, y), Some(SandTile::Stone), "tile ({x},{y})");
+            }
+        }
+        assert_eq!(app.world.tile(6, 1), Some(SandTile::Empty));
+        assert_eq!(app.world.tile(1, 3), Some(SandTile::Empty));
+    }
+
+    #[test]
+    fn paint_respects_viewport_offset_and_negative_tiles() {
+        let mut app = small_app();
+        app.world.get_or_create_chunk(-1, 0);
+        app.viewport.offset_x = -4; // two tiles left of the origin
+        app.paint_line(Pos2::new(0.5, 0.0), Pos2::new(0.5, 0.0), 1);
+        assert_eq!(app.world.tile(-2, 0), Some(SandTile::Sand));
+        assert_eq!(app.world.tile(-1, 0), Some(SandTile::Empty));
+    }
+
+    #[test]
+    fn pan_is_clamped_to_loaded_chunks() {
+        let mut app = small_app(); // loaded area: 32x32 px, view 32x16 px
+        app.move_viewport(Vec2::new(100.0, 100.0)); // drag right/down = view moves up/left
+        assert_eq!((app.viewport.offset_x, app.viewport.offset_y), (0, 0));
+        app.move_viewport(Vec2::new(-100.0, -100.0));
+        assert_eq!((app.viewport.offset_x, app.viewport.offset_y), (0, 16));
+    }
+
+    #[test]
+    fn pan_does_not_panic_when_view_is_larger_than_world() {
+        let mut app = App::new(Viewport::new(64, 64, 2, 1), World::<SandTile>::new(8, 8, 1, 1));
+        app.move_viewport(Vec2::new(-10.0, -10.0));
+        assert_eq!((app.viewport.offset_x, app.viewport.offset_y), (0, 0));
+    }
+
+    #[test]
+    fn pan_without_loaded_chunks_is_ignored() {
+        let mut app = App::new(Viewport::new(32, 16, 2, 1), World::<SandTile>::new(8, 8, 0, 0));
+        app.move_viewport(Vec2::new(-10.0, -10.0));
+        assert_eq!((app.viewport.offset_x, app.viewport.offset_y), (0, 0));
+    }
+
+    #[test]
+    fn pause_button_toggles_running() {
+        let mut h = harness(small_app());
+        h.run_steps(1);
+        h.get_by_label("Pause").click();
+        h.run_steps(2);
+        assert!(!h.state().simulation_running);
+        h.get_by_label("Run").click();
+        h.run_steps(2);
+        assert!(h.state().simulation_running);
+    }
+
+    #[test]
+    fn step_button_advances_a_paused_world() {
+        let mut app = small_app();
+        app.simulation_running = false;
+        app.world.set_tile(1, 0, SandTile::Sand);
+        let mut h = harness(app);
+        h.run_steps(1);
+        assert_eq!(h.state().world.tile(1, 0), Some(SandTile::Sand), "paused: no update");
+        h.get_by_label("Step Simulation").click();
+        h.run_steps(2);
+        assert_eq!(h.state().world.tile(1, 1), Some(SandTile::Sand));
+    }
+
+    #[test]
+    fn reset_viewport_returns_to_origin() {
+        let mut app = small_app();
+        app.viewport.offset_x = 6;
+        app.viewport.offset_y = 4;
+        let mut h = harness(app);
+        h.run_steps(1);
+        h.get_by_label("Reset Viewport").click();
+        h.run_steps(2);
+        assert_eq!((h.state().viewport.offset_x, h.state().viewport.offset_y), (0, 0));
+    }
+
+    #[test]
+    fn brush_menu_lists_palette_and_selects_tile() {
+        let mut h = harness(small_app());
+        h.run_steps(1);
+        h.get_by_label("Tile Type").click();
+        h.run_steps(2);
+        h.get_by_label("Stone").click();
+        h.run_steps(2);
+        assert_eq!(h.state().brush_element, SandTile::Stone);
+    }
+
+    #[test]
+    fn running_app_advances_world_each_frame() {
+        let mut app = small_app();
+        app.world.set_tile(1, 0, SandTile::Sand);
+        let mut h = harness(app);
+        h.run_steps(3);
+        let frames = h.state().current_frame as isize;
+        assert!(frames >= 3);
+        // at top speed the grain falls one tile per frame
+        assert_eq!(h.state().world.tile(1, frames), Some(SandTile::Sand));
+    }
+
+    /// Press `button` at `from`, move to `to`, release.
+    fn drag(h: &mut Harness<'static, App<SandTile>>, button: egui::PointerButton, from: Pos2, to: Pos2) {
+        let press = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        h.event(egui::Event::PointerMoved(from));
+        h.event(press(from, true));
+        h.run_steps(1);
+        for i in 1..=4 {
+            h.event(egui::Event::PointerMoved(from + (to - from) * (i as f32 / 4.0)));
+            h.run_steps(1);
+        }
+        h.event(press(to, false));
+        h.run_steps(1);
+    }
+
+    fn viewport_origin(h: &Harness<'static, App<SandTile>>) -> Pos2 {
+        h.get_by_label("World view").rect().min
+    }
+
+    #[test]
+    fn left_drag_paints_tiles() {
+        let mut app = small_app();
+        app.simulation_running = false;
+        app.brush_size = 1;
+        app.brush_element = SandTile::Stone;
+        let mut h = harness(app);
+        h.run_steps(1);
+        let origin = viewport_origin(&h);
+        drag(&mut h, egui::PointerButton::Primary, origin + Vec2::new(1.0, 5.0), origin + Vec2::new(13.0, 5.0));
+        let painted: Vec<isize> =
+            (0..8).filter(|&x| h.state().world.tile(x, 2) == Some(SandTile::Stone)).collect();
+        assert_eq!(painted, (0..=6).collect::<Vec<_>>());
+        assert_eq!(h.state().last_mouse_pos, None, "stroke ends on release");
+    }
+
+    #[test]
+    fn right_drag_pans_the_view() {
+        let mut app = small_app();
+        app.simulation_running = false;
+        let mut h = harness(app);
+        h.run_steps(1);
+        let origin = viewport_origin(&h);
+        drag(&mut h, egui::PointerButton::Secondary, origin + Vec2::new(10.0, 10.0), origin + Vec2::new(10.0, 2.0));
+        assert_eq!(h.state().viewport.offset_y, 8);
+        assert_eq!(h.state().world.tile(5, 5), Some(SandTile::Empty), "panning must not paint");
     }
 }
