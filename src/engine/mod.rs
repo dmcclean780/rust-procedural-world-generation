@@ -42,9 +42,17 @@ pub enum Action<T> {
     /// Replace this tile.
     Become(T),
     /// Swap this tile with the one at offset (dx, dy).
-    Swap { dx: isize, dy: isize },
+    Swap {
+        dx: isize,
+        dy: isize,
+    },
     /// Set this tile to `tile` and the one at offset (dx, dy) to `other`: both or neither.
-    Pair { dx: isize, dy: isize, tile: T, other: T },
+    Pair {
+        dx: isize,
+        dy: isize,
+        tile: T,
+        other: T,
+    },
     /// Change nothing this tick but try again next tick (e.g. a move that lost a random
     /// roll), so the chunk stays awake instead of resting.
     Wait,

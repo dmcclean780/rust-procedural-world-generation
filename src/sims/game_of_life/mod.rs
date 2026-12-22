@@ -1,6 +1,6 @@
 use rand::rngs::StdRng;
 
-use crate::engine::{neighborhood::Neighborhood, Action, Rule, Tile};
+use crate::engine::{Action, Rule, Tile, neighborhood::Neighborhood};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LifeTile {

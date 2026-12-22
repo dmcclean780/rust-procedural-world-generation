@@ -2,13 +2,17 @@ pub mod liquid;
 pub mod powder;
 pub mod reaction;
 
-use rand::{rngs::StdRng, Rng};
+use rand::{Rng, rngs::StdRng};
 
-use crate::engine::{neighborhood::Neighborhood, Action, Tile};
+use crate::engine::{Action, Tile, neighborhood::Neighborhood};
 
 /// Left and right in random order: try the first, fall back to the second.
 fn random_sides(rng: &mut StdRng) -> [isize; 2] {
-    if rng.random_bool(0.5) { [1, -1] } else { [-1, 1] }
+    if rng.random_bool(0.5) {
+        [1, -1]
+    } else {
+        [-1, 1]
+    }
 }
 
 /// Whether `mover` may move into `target`: loaded and strictly lighter.
@@ -36,8 +40,12 @@ fn try_displace<T: Tile>(n: &Neighborhood<T>, dx: isize, dy: isize, rng: &mut St
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{chunk::Chunk, neighborhood::{ChunkGrid, Neighborhood}, Action, Rule, Tile};
-    use rand::{rngs::StdRng, SeedableRng};
+    use crate::engine::{
+        Action, Rule, Tile,
+        chunk::Chunk,
+        neighborhood::{ChunkGrid, Neighborhood},
+    };
+    use rand::{SeedableRng, rngs::StdRng};
 
     /// Densities 0 / 100 / 160 / 255, unrelated to falling sand's elements.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,7 +80,10 @@ mod tests {
     fn lighter_means_loaded_and_strictly_less_dense() {
         assert!(lighter(D::Heavy, Some(D::Empty)));
         assert!(lighter(D::Heavy, Some(D::Light)));
-        assert!(!lighter(D::Heavy, Some(D::Heavy)), "equal densities never swap");
+        assert!(
+            !lighter(D::Heavy, Some(D::Heavy)),
+            "equal densities never swap"
+        );
         assert!(!lighter(D::Heavy, Some(D::Wall)));
         assert!(!lighter(D::Heavy, None), "unloaded");
     }
@@ -87,7 +98,8 @@ mod tests {
         let n = Neighborhood::new(&g, 1, 1);
         let moved = (0..1000)
             .filter(|&seed| {
-                try_displace(&n, 0, 1, &mut StdRng::seed_from_u64(seed)) == Action::Swap { dx: 0, dy: 1 }
+                try_displace(&n, 0, 1, &mut StdRng::seed_from_u64(seed))
+                    == Action::Swap { dx: 0, dy: 1 }
             })
             .count();
         moved as f64 / 1000.0

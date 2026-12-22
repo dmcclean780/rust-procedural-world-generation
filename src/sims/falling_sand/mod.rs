@@ -73,14 +73,23 @@ impl Tile for Element {
 mod tests {
     use super::*;
     use crate::engine::world::World;
-    use rand::{rngs::StdRng, Rng, SeedableRng};
+    use rand::{Rng, SeedableRng, rngs::StdRng};
 
     #[test]
     fn palette_lists_every_element_once_in_order() {
         let labels: Vec<_> = Element::PALETTE.iter().map(|&(_, label)| label).collect();
         assert_eq!(labels, ["Empty", "Sand", "Stone", "Water", "Oil"]);
         let tiles: Vec<_> = Element::PALETTE.iter().map(|&(tile, _)| tile).collect();
-        assert_eq!(tiles, [Element::Empty, Element::Sand, Element::Stone, Element::Water, Element::Oil]);
+        assert_eq!(
+            tiles,
+            [
+                Element::Empty,
+                Element::Sand,
+                Element::Stone,
+                Element::Water,
+                Element::Oil
+            ]
+        );
     }
 
     #[test]
@@ -105,10 +114,16 @@ mod tests {
 
     #[test]
     fn densities_order_empty_oil_water_sand_stone() {
-        let d: Vec<u8> = [Element::Empty, Element::Oil, Element::Water, Element::Sand, Element::Stone]
-            .iter()
-            .map(|e| e.density())
-            .collect();
+        let d: Vec<u8> = [
+            Element::Empty,
+            Element::Oil,
+            Element::Water,
+            Element::Sand,
+            Element::Stone,
+        ]
+        .iter()
+        .map(|e| e.density())
+        .collect();
         assert_eq!(d, [0, 80, 100, 160, 255]);
     }
 
@@ -130,7 +145,10 @@ mod tests {
             w.update();
         }
         assert_eq!(w.tile(3, 9), Some(Element::Sand), "sand reached the bottom");
-        assert!((3..9).all(|y| w.tile(3, y) == Some(Element::Water)), "water rose above it");
+        assert!(
+            (3..9).all(|y| w.tile(3, y) == Some(Element::Water)),
+            "water rose above it"
+        );
     }
 
     #[test]
@@ -151,7 +169,10 @@ mod tests {
             w.update();
         }
         assert_eq!(w.tile(3, 4), Some(Element::Oil), "oil rose to the top");
-        assert!((5..10).all(|y| w.tile(3, y) == Some(Element::Water)), "water sank below it");
+        assert!(
+            (5..10).all(|y| w.tile(3, y) == Some(Element::Water)),
+            "water sank below it"
+        );
     }
 
     #[test]
@@ -166,7 +187,10 @@ mod tests {
     }
 
     fn count(w: &World<Element>, e: Element) -> usize {
-        w.iter().flat_map(|(_, c)| c.tiles.iter()).filter(|&&t| t == e).count()
+        w.iter()
+            .flat_map(|(_, c)| c.tiles.iter())
+            .filter(|&&t| t == e)
+            .count()
     }
 
     #[test]
@@ -190,7 +214,12 @@ mod tests {
         assert_eq!(count(&w, Element::Water), 16);
         // 16 tiles over a 10-wide floor: the bottom row is full, 6 sit on top, none higher
         assert!((1..=10).all(|x| w.tile(x, 9) == Some(Element::Water)));
-        assert_eq!((1..=10).filter(|&x| w.tile(x, 8) == Some(Element::Water)).count(), 6);
+        assert_eq!(
+            (1..=10)
+                .filter(|&x| w.tile(x, 8) == Some(Element::Water))
+                .count(),
+            6
+        );
         assert!((1..=10).all(|x| (4..8).all(|y| w.tile(x, y) == Some(Element::Empty))));
     }
 
@@ -211,7 +240,13 @@ mod tests {
             }
         }
         let heights = |w: &World<Element>| -> Vec<usize> {
-            (1..=12).map(|x| (0..10).filter(|&y| w.tile(x, y) == Some(Element::Water)).count()).collect()
+            (1..=12)
+                .map(|x| {
+                    (0..10)
+                        .filter(|&y| w.tile(x, y) == Some(Element::Water))
+                        .count()
+                })
+                .collect()
         };
         for tick in 0..500 {
             let h = heights(&w);
@@ -235,7 +270,13 @@ mod tests {
             w.set_tile(25, y, Element::Stone);
         }
         let heights = |w: &World<Element>| -> Vec<usize> {
-            (1..=24).map(|x| (0..20).filter(|&y| w.tile(x, y) == Some(Element::Water)).count()).collect()
+            (1..=24)
+                .map(|x| {
+                    (0..20)
+                        .filter(|&y| w.tile(x, y) == Some(Element::Water))
+                        .count()
+                })
+                .collect()
         };
         for tick in 0..1000 {
             if tick < 48 {
@@ -264,7 +305,9 @@ mod tests {
     #[test]
     fn poured_water_levels_faster_than_before() {
         let (block, pour) = (mean(ticks_to_flat), mean(pour_ticks_to_flat));
-        println!("ticks to flat: block {block} (was {BASELINE_BLOCK}), pour {pour} (was {BASELINE_POUR})");
+        println!(
+            "ticks to flat: block {block} (was {BASELINE_BLOCK}), pour {pour} (was {BASELINE_POUR})"
+        );
         assert!(pour < BASELINE_POUR, "the mound case must improve");
         assert!(block <= BASELINE_BLOCK, "the block case must not regress");
     }
@@ -290,7 +333,10 @@ mod tests {
         let (sand, water) = (count(&w, Element::Sand), count(&w, Element::Water));
         for _ in 0..200 {
             w.update();
-            assert_eq!((count(&w, Element::Sand), count(&w, Element::Water)), (sand, water));
+            assert_eq!(
+                (count(&w, Element::Sand), count(&w, Element::Water)),
+                (sand, water)
+            );
         }
     }
 }

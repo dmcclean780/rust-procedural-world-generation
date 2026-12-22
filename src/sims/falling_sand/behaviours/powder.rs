@@ -1,7 +1,7 @@
 use rand::rngs::StdRng;
 
 use super::{lighter, random_sides, try_displace};
-use crate::engine::{neighborhood::Neighborhood, Action, Tile};
+use crate::engine::{Action, Tile, neighborhood::Neighborhood};
 
 /// Fall straight down into a lighter tile.
 pub fn fall_down<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
@@ -11,7 +11,10 @@ pub fn fall_down<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
 /// Fall down-left or down-right into a lighter tile: a random side first, else the other.
 pub fn fall_diagonal<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
     let me = n.tile();
-    match random_sides(rng).into_iter().find(|&dx| lighter(me, n.get(dx, 1))) {
+    match random_sides(rng)
+        .into_iter()
+        .find(|&dx| lighter(me, n.get(dx, 1)))
+    {
         Some(dx) => try_displace(n, dx, 1, rng),
         None => Action::None,
     }
@@ -20,7 +23,7 @@ pub fn fall_diagonal<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{chunk::Chunk, neighborhood::ChunkGrid, Rule, Tile};
+    use crate::engine::{Rule, Tile, chunk::Chunk, neighborhood::ChunkGrid};
     use rand::SeedableRng;
 
     /// A tile type unrelated to falling sand, proving the behaviours are generic.
@@ -72,7 +75,10 @@ mod tests {
     fn fall_down_moves_into_empty_below() {
         let c = chunks(false);
         let g = grid(&c);
-        assert_eq!(fall_down(&Neighborhood::new(&g, 1, 1), &mut rng(0)), Action::Swap { dx: 0, dy: 1 });
+        assert_eq!(
+            fall_down(&Neighborhood::new(&g, 1, 1), &mut rng(0)),
+            Action::Swap { dx: 0, dy: 1 }
+        );
     }
 
     #[test]
@@ -80,17 +86,26 @@ mod tests {
         let mut c = chunks(false);
         c[0].tiles[9] = T::Wall; // (1, 2)
         let g = grid(&c);
-        assert_eq!(fall_down(&Neighborhood::new(&g, 1, 1), &mut rng(0)), Action::None);
+        assert_eq!(
+            fall_down(&Neighborhood::new(&g, 1, 1), &mut rng(0)),
+            Action::None
+        );
     }
 
     #[test]
     fn fall_down_crosses_into_loaded_chunk_but_not_unloaded() {
         let loaded = chunks(true);
         let g = grid(&loaded);
-        assert_eq!(fall_down(&Neighborhood::new(&g, 1, 3), &mut rng(0)), Action::Swap { dx: 0, dy: 1 });
+        assert_eq!(
+            fall_down(&Neighborhood::new(&g, 1, 3), &mut rng(0)),
+            Action::Swap { dx: 0, dy: 1 }
+        );
         let unloaded = chunks(false);
         let g = grid(&unloaded);
-        assert_eq!(fall_down(&Neighborhood::new(&g, 1, 3), &mut rng(0)), Action::None);
+        assert_eq!(
+            fall_down(&Neighborhood::new(&g, 1, 3), &mut rng(0)),
+            Action::None
+        );
     }
 
     #[test]
@@ -98,10 +113,16 @@ mod tests {
         let c = chunks(false);
         let g = grid(&c);
         let n = Neighborhood::new(&g, 1, 1);
-        let moves: Vec<_> = (0..32).map(|seed| fall_diagonal(&n, &mut rng(seed))).collect();
+        let moves: Vec<_> = (0..32)
+            .map(|seed| fall_diagonal(&n, &mut rng(seed)))
+            .collect();
         assert!(moves.contains(&Action::Swap { dx: -1, dy: 1 }));
         assert!(moves.contains(&Action::Swap { dx: 1, dy: 1 }));
-        assert!(moves.iter().all(|m| matches!(m, Action::Swap { dx: -1 | 1, dy: 1 })));
+        assert!(
+            moves
+                .iter()
+                .all(|m| matches!(m, Action::Swap { dx: -1 | 1, dy: 1 }))
+        );
     }
 
     #[test]
@@ -110,7 +131,9 @@ mod tests {
         c[0].tiles[8] = T::Wall; // (0, 2): down-left blocked
         let g = grid(&c);
         let n = Neighborhood::new(&g, 1, 1);
-        assert!((0..32).all(|seed| fall_diagonal(&n, &mut rng(seed)) == Action::Swap { dx: 1, dy: 1 }));
+        assert!(
+            (0..32).all(|seed| fall_diagonal(&n, &mut rng(seed)) == Action::Swap { dx: 1, dy: 1 })
+        );
     }
 
     #[test]

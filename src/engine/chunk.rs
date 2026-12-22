@@ -1,18 +1,29 @@
 use rand::rngs::StdRng;
 
 use crate::engine::{
+    Action, Tile,
     neighborhood::{ChunkGrid, Neighborhood},
     world::ChunkCoord,
-    Action, Tile,
 };
 
 /// A change produced by a tick, resolved to concrete tile positions. `seen` records what
 /// the rule observed; the world applies the change only if those tiles are unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change<T> {
-    Set { idx: usize, seen: T, tile: T },
+    Set {
+        idx: usize,
+        seen: T,
+        tile: T,
+    },
     /// Two tiles set together (a swap or a reaction); applied only if both are unchanged.
-    Pair { idx: usize, seen: T, tile: T, to: (ChunkCoord, usize), to_seen: T, to_tile: T },
+    Pair {
+        idx: usize,
+        seen: T,
+        tile: T,
+        to: (ChunkCoord, usize),
+        to_seen: T,
+        to_tile: T,
+    },
 }
 
 /// What one chunk wants to do this tick.
@@ -68,17 +79,22 @@ impl<T: Tile> Chunk<T> {
                     match rule(&n, rng) {
                         Action::None => continue,
                         Action::Wait => waiting = true,
-                        Action::Become(tile) => {
-                            changes.push(Change::Set { idx, seen: n.tile(), tile })
-                        }
+                        Action::Become(tile) => changes.push(Change::Set {
+                            idx,
+                            seen: n.tile(),
+                            tile,
+                        }),
                         Action::Swap { dx, dy } => {
                             if let Some(to_seen) = n.get(dx, dy) {
                                 changes.extend(pair(&n, idx, dx, dy, to_seen, n.tile()));
                             }
                         }
-                        Action::Pair { dx, dy, tile, other } => {
-                            changes.extend(pair(&n, idx, dx, dy, tile, other))
-                        }
+                        Action::Pair {
+                            dx,
+                            dy,
+                            tile,
+                            other,
+                        } => changes.extend(pair(&n, idx, dx, dy, tile, other)),
                     }
                     break;
                 }
@@ -90,7 +106,21 @@ impl<T: Tile> Chunk<T> {
 
 /// Resolve "this tile becomes `tile`, the one at (dx, dy) becomes `to_tile`"; None if
 /// that neighbour isn't loaded.
-fn pair<T: Tile>(n: &Neighborhood<T>, idx: usize, dx: isize, dy: isize, tile: T, to_tile: T) -> Option<Change<T>> {
+fn pair<T: Tile>(
+    n: &Neighborhood<T>,
+    idx: usize,
+    dx: isize,
+    dy: isize,
+    tile: T,
+    to_tile: T,
+) -> Option<Change<T>> {
     let (to, to_seen) = (n.resolve(dx, dy)?, n.get(dx, dy)?);
-    Some(Change::Pair { idx, seen: n.tile(), tile, to, to_seen, to_tile })
+    Some(Change::Pair {
+        idx,
+        seen: n.tile(),
+        tile,
+        to,
+        to_seen,
+        to_tile,
+    })
 }

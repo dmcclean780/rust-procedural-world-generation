@@ -1,7 +1,7 @@
 use rand::rngs::StdRng;
 
 use super::{lighter, random_sides, try_displace};
-use crate::engine::{neighborhood::Neighborhood, Action, Tile};
+use crate::engine::{Action, Tile, neighborhood::Neighborhood};
 
 /// Spread of a liquid with viscosity 0; each point of viscosity spreads one tile less.
 const MAX_SPREAD: u8 = 15;
@@ -31,7 +31,7 @@ fn farthest_lighter<T: Tile>(n: &Neighborhood<T>, dir: isize, spread: isize) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{chunk::Chunk, neighborhood::ChunkGrid, Rule};
+    use crate::engine::{Rule, chunk::Chunk, neighborhood::ChunkGrid};
     use rand::SeedableRng;
 
     /// Liquid spreads 3 (viscosity 12), Runny spreads 5 (viscosity 10), Thick doesn't
@@ -131,13 +131,20 @@ mod tests {
 
     #[test]
     fn a_wall_stops_flow_even_with_open_floor_beyond_it() {
-        let c = floor(with(row_of_chunks(8, &[0]), &[(4, T::Liquid), (6, T::Wall)]), 7, T::Empty);
+        let c = floor(
+            with(row_of_chunks(8, &[0]), &[(4, T::Liquid), (6, T::Wall)]),
+            7,
+            T::Empty,
+        );
         assert_eq!(outcomes(&c, 4), vec![swap(-3), swap(1)]);
     }
 
     #[test]
     fn stops_before_a_wall() {
-        let c = with(row_of_chunks(8, &[0]), &[(4, T::Liquid), (2, T::Wall), (6, T::Wall)]);
+        let c = with(
+            row_of_chunks(8, &[0]),
+            &[(4, T::Liquid), (2, T::Wall), (6, T::Wall)],
+        );
         assert_eq!(outcomes(&c, 4), vec![swap(-1), swap(1)]);
     }
 
@@ -157,7 +164,10 @@ mod tests {
 
     #[test]
     fn does_nothing_when_both_sides_are_blocked() {
-        let c = with(row_of_chunks(8, &[0]), &[(4, T::Liquid), (3, T::Wall), (5, T::Liquid)]);
+        let c = with(
+            row_of_chunks(8, &[0]),
+            &[(4, T::Liquid), (3, T::Wall), (5, T::Liquid)],
+        );
         assert_eq!(outcomes(&c, 4), vec![Action::None]);
     }
 

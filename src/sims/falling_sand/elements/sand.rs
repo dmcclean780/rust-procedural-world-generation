@@ -1,7 +1,7 @@
 use super::Material;
 use crate::{
     engine::Rule,
-    sims::falling_sand::{behaviours::powder, Element},
+    sims::falling_sand::{Element, behaviours::powder},
 };
 
 pub struct Sand;

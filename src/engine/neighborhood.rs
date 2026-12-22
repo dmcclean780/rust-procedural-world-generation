@@ -1,4 +1,4 @@
-use crate::engine::{chunk::Chunk, world::ChunkCoord, Tile};
+use crate::engine::{Tile, chunk::Chunk, world::ChunkCoord};
 
 /// A chunk and its 8 neighbours, indexed `(dy + 1) * 3 + (dx + 1)`; the centre is index 4.
 pub type ChunkGrid<'a, T> = [Option<&'a Chunk<T>>; 9];
@@ -36,7 +36,8 @@ impl<'a, T: Tile> Neighborhood<'a, T> {
 
     /// The chunk coordinate and tile index at offset (dx, dy), if that chunk is loaded.
     pub fn resolve(&self, dx: isize, dy: isize) -> Option<(ChunkCoord, usize)> {
-        self.locate(dx, dy).map(|(chunk, idx)| ((chunk.x, chunk.y), idx))
+        self.locate(dx, dy)
+            .map(|(chunk, idx)| ((chunk.x, chunk.y), idx))
     }
 
     /// Offsets may reach at most one chunk away in each direction.
@@ -45,7 +46,10 @@ impl<'a, T: Tile> Neighborhood<'a, T> {
         let (w, h) = (c.width as isize, c.height as isize);
         let (nx, ny) = (self.x as isize + dx, self.y as isize + dy);
         let (cx, cy) = (nx.div_euclid(w), ny.div_euclid(h));
-        assert!(cx.abs() <= 1 && cy.abs() <= 1, "offset ({dx},{dy}) reaches past adjacent chunks");
+        assert!(
+            cx.abs() <= 1 && cy.abs() <= 1,
+            "offset ({dx},{dy}) reaches past adjacent chunks"
+        );
         let chunk = self.chunks[((cy + 1) * 3 + (cx + 1)) as usize]?;
         Some((chunk, (ny.rem_euclid(h) * w + nx.rem_euclid(w)) as usize))
     }
@@ -62,7 +66,9 @@ mod tests {
 
     /// Every chunk in the 3x3 block around (0, 0).
     fn all_chunks() -> Vec<Chunk<Element>> {
-        (-1..=1).flat_map(|y| (-1..=1).map(move |x| chunk(x, y))).collect()
+        (-1..=1)
+            .flat_map(|y| (-1..=1).map(move |x| chunk(x, y)))
+            .collect()
     }
 
     fn grid(chunks: &[Chunk<Element>]) -> ChunkGrid<'_, Element> {

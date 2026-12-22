@@ -1,6 +1,6 @@
-use rand::{rngs::StdRng, Rng};
+use rand::{Rng, rngs::StdRng};
 
-use crate::engine::{neighborhood::Neighborhood, Action, Tile};
+use crate::engine::{Action, Tile, neighborhood::Neighborhood};
 
 /// A recipe: when `a` touches `b`, with `chance` per tick, `a` becomes `a_becomes` and
 /// `b` becomes `b_becomes`. Only `a` carries the rule, so each pair rolls once.
@@ -21,12 +21,18 @@ pub fn react<T: Tile>(recipes: &[Reaction<T>], n: &Neighborhood<T>, rng: &mut St
     let me = n.tile();
     let found = SIDES.iter().find_map(|&(dx, dy)| {
         let other = n.get(dx, dy)?;
-        recipes.iter().find(|r| r.a == me && r.b == other).map(|r| (dx, dy, r))
+        recipes
+            .iter()
+            .find(|r| r.a == me && r.b == other)
+            .map(|r| (dx, dy, r))
     });
     match found {
-        Some((dx, dy, r)) if rng.random_bool(r.chance) => {
-            Action::Pair { dx, dy, tile: r.a_becomes, other: r.b_becomes }
-        }
+        Some((dx, dy, r)) if rng.random_bool(r.chance) => Action::Pair {
+            dx,
+            dy,
+            tile: r.a_becomes,
+            other: r.b_becomes,
+        },
         Some(_) => Action::Wait,
         None => Action::None,
     }
@@ -35,7 +41,7 @@ pub fn react<T: Tile>(recipes: &[Reaction<T>], n: &Neighborhood<T>, rng: &mut St
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{chunk::Chunk, neighborhood::ChunkGrid, Rule};
+    use crate::engine::{Rule, chunk::Chunk, neighborhood::ChunkGrid};
     use rand::SeedableRng;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,7 +66,13 @@ mod tests {
     }
 
     fn recipe(chance: f64) -> [Reaction<R>; 1] {
-        [Reaction { a: R::A, b: R::B, a_becomes: R::AOut, b_becomes: R::BOut, chance }]
+        [Reaction {
+            a: R::A,
+            b: R::B,
+            a_becomes: R::AOut,
+            b_becomes: R::BOut,
+            chance,
+        }]
     }
 
     /// What the A at the centre of a 3x3 chunk does with `partner` at offset (dx, dy).
@@ -70,13 +82,25 @@ mod tests {
         c.tiles[((1 + dy) * 3 + 1 + dx) as usize] = partner;
         let mut g: ChunkGrid<R> = [None; 9];
         g[4] = Some(&c);
-        react(&recipe(chance), &Neighborhood::new(&g, 1, 1), &mut StdRng::seed_from_u64(0))
+        react(
+            &recipe(chance),
+            &Neighborhood::new(&g, 1, 1),
+            &mut StdRng::seed_from_u64(0),
+        )
     }
 
     #[test]
     fn reacts_with_a_partner_on_any_side() {
         for (dx, dy) in SIDES {
-            assert_eq!(act(R::B, dx, dy, 1.0), Action::Pair { dx, dy, tile: R::AOut, other: R::BOut });
+            assert_eq!(
+                act(R::B, dx, dy, 1.0),
+                Action::Pair {
+                    dx,
+                    dy,
+                    tile: R::AOut,
+                    other: R::BOut
+                }
+            );
         }
     }
 
@@ -93,6 +117,10 @@ mod tests {
     #[test]
     fn does_nothing_without_a_partner() {
         assert_eq!(act(R::Empty, 1, 0, 1.0), Action::None);
-        assert_eq!(act(R::A, 1, 0, 1.0), Action::None, "the recipe is one-way: A seeks B");
+        assert_eq!(
+            act(R::A, 1, 0, 1.0),
+            Action::None,
+            "the recipe is one-way: A seeks B"
+        );
     }
 }

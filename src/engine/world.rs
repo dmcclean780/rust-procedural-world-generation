@@ -1,9 +1,9 @@
 use crate::engine::{
+    Tile,
     chunk::{Change, Chunk, ChunkUpdate},
     neighborhood::ChunkGrid,
-    Tile,
 };
-use rand::{rngs::StdRng, SeedableRng};
+use rand::{SeedableRng, rngs::StdRng};
 use rayon::prelude::*;
 use std::collections::HashMap;
 
@@ -113,8 +113,17 @@ impl<T: Tile> World<T> {
                     changed.push(coord);
                 }
             }
-            Change::Pair { idx, seen, tile, to, to_seen, to_tile } => {
-                if self.tile_at(coord, idx) == Some(seen) && self.tile_at(to.0, to.1) == Some(to_seen) {
+            Change::Pair {
+                idx,
+                seen,
+                tile,
+                to,
+                to_seen,
+                to_tile,
+            } => {
+                if self.tile_at(coord, idx) == Some(seen)
+                    && self.tile_at(to.0, to.1) == Some(to_seen)
+                {
                     self.write(coord, idx, tile);
                     self.write(to.0, to.1, to_tile);
                     changed.extend([coord, to.0]);
@@ -233,12 +242,22 @@ impl<T: Tile> World<T> {
         tiles_h: usize,
         buffer: usize,
     ) -> (ChunkCoord, ChunkCoord) {
-        let (cw, ch, b) = (self.chunk_width as isize, self.chunk_height as isize, buffer as isize);
+        let (cw, ch, b) = (
+            self.chunk_width as isize,
+            self.chunk_height as isize,
+            buffer as isize,
+        );
         let last_x = tile_x + tiles_w.max(1) as isize - 1;
         let last_y = tile_y + tiles_h.max(1) as isize - 1;
         (
-            ((tile_x.div_euclid(cw) - b) as i32, (tile_y.div_euclid(ch) - b) as i32),
-            ((last_x.div_euclid(cw) + b) as i32, (last_y.div_euclid(ch) + b) as i32),
+            (
+                (tile_x.div_euclid(cw) - b) as i32,
+                (tile_y.div_euclid(ch) - b) as i32,
+            ),
+            (
+                (last_x.div_euclid(cw) + b) as i32,
+                (last_y.div_euclid(ch) + b) as i32,
+            ),
         )
     }
 
@@ -252,8 +271,12 @@ impl<T: Tile> World<T> {
         buffer: usize,
     ) {
         let bounds = self.visible_chunks(tile_x, tile_y, tiles_w, tiles_h, buffer);
-        let to_remove: Vec<ChunkCoord> =
-            self.alive_chunks.keys().copied().filter(|&c| !within(c, bounds)).collect();
+        let to_remove: Vec<ChunkCoord> = self
+            .alive_chunks
+            .keys()
+            .copied()
+            .filter(|&c| !within(c, bounds))
+            .collect();
         for coord in to_remove {
             if let Some(chunk) = self.alive_chunks.remove(&coord) {
                 self.dead_chunks.insert(coord, chunk);
@@ -271,8 +294,12 @@ impl<T: Tile> World<T> {
         buffer: usize,
     ) -> Vec<ChunkCoord> {
         let bounds = self.visible_chunks(tile_x, tile_y, tiles_w, tiles_h, buffer);
-        let to_revive: Vec<ChunkCoord> =
-            self.dead_chunks.keys().copied().filter(|&c| within(c, bounds)).collect();
+        let to_revive: Vec<ChunkCoord> = self
+            .dead_chunks
+            .keys()
+            .copied()
+            .filter(|&c| within(c, bounds))
+            .collect();
         for coord in &to_revive {
             if let Some(chunk) = self.dead_chunks.remove(coord) {
                 self.alive_chunks.insert(*coord, chunk);
@@ -289,7 +316,7 @@ fn within(coord: ChunkCoord, (min, max): (ChunkCoord, ChunkCoord)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{neighborhood::Neighborhood, Action, Rule};
+    use crate::engine::{Action, Rule, neighborhood::Neighborhood};
     use crate::sims::falling_sand::Element;
     use rand::Rng;
 
@@ -370,7 +397,10 @@ mod tests {
     }
 
     fn snapshot(w: &World<Element>) -> Vec<Option<Element>> {
-        (-8..24).flat_map(|y| (-8..24).map(move |x| (x, y))).map(|(x, y)| w.tile(x, y)).collect()
+        (-8..24)
+            .flat_map(|y| (-8..24).map(move |x| (x, y)))
+            .map(|(x, y)| w.tile(x, y))
+            .collect()
     }
 
     #[test]
@@ -461,9 +491,12 @@ mod tests {
                 Mover::Slider => &[|n, _| into_empty(n, -1)],
                 Mover::Waiter => &[|_, _| Action::Wait],
                 Mover::Mixer => &[|n, _| match n.get(-1, 0) {
-                    Some(Mover::Waiter | Mover::Slider) => {
-                        Action::Pair { dx: -1, dy: 0, tile: Mover::Mixed, other: Mover::Faller }
-                    }
+                    Some(Mover::Waiter | Mover::Slider) => Action::Pair {
+                        dx: -1,
+                        dy: 0,
+                        tile: Mover::Mixed,
+                        other: Mover::Faller,
+                    },
                     _ => Action::None,
                 }],
                 Mover::Mixed => &[],
@@ -478,7 +511,11 @@ mod tests {
         w.set_tile(2, 1, Mover::Slider); // also wants (1, 2)
         w.update();
         assert_eq!(w.tile(1, 2), Some(Mover::Faller));
-        assert_eq!(w.tile(2, 1), Some(Mover::Slider), "slider must stay put, not swap the faller out");
+        assert_eq!(
+            w.tile(2, 1),
+            Some(Mover::Slider),
+            "slider must stay put, not swap the faller out"
+        );
         assert_eq!(w.tile(1, 1), Some(Mover::Empty));
     }
 
@@ -488,7 +525,10 @@ mod tests {
         w.set_tile(1, 1, Mover::Waiter);
         w.set_tile(2, 1, Mover::Mixer);
         w.update();
-        assert_eq!((w.tile(1, 1), w.tile(2, 1)), (Some(Mover::Faller), Some(Mover::Mixed)));
+        assert_eq!(
+            (w.tile(1, 1), w.tile(2, 1)),
+            (Some(Mover::Faller), Some(Mover::Mixed))
+        );
     }
 
     #[test]
@@ -498,7 +538,10 @@ mod tests {
         w.set_tile(2, 1, Mover::Mixer);
         w.update();
         assert_eq!(w.tile(0, 2), Some(Mover::Slider));
-        assert_eq!((w.tile(1, 1), w.tile(2, 1)), (Some(Mover::Empty), Some(Mover::Mixer)));
+        assert_eq!(
+            (w.tile(1, 1), w.tile(2, 1)),
+            (Some(Mover::Empty), Some(Mover::Mixer))
+        );
     }
 
     #[test]
@@ -507,7 +550,10 @@ mod tests {
         w.set_tile(1, 1, Mover::Waiter);
         for _ in 0..3 {
             w.update();
-            assert!(w.get(&(0, 0)).unwrap().is_dirty(), "a waiting tile must be retried next tick");
+            assert!(
+                w.get(&(0, 0)).unwrap().is_dirty(),
+                "a waiting tile must be retried next tick"
+            );
         }
         assert_eq!(w.tile(1, 1), Some(Mover::Waiter));
     }
@@ -530,7 +576,10 @@ mod tests {
             set(&mut w, x, 15, Element::Stone);
         }
         let count = |w: &World<Element>| {
-            w.iter().flat_map(|(_, c)| c.tiles.iter()).filter(|&&t| t == Element::Sand).count()
+            w.iter()
+                .flat_map(|(_, c)| c.tiles.iter())
+                .filter(|&&t| t == Element::Sand)
+                .count()
         };
         let before = count(&w);
         for _ in 0..200 {
@@ -585,8 +634,11 @@ mod tests {
         }
         w.update(); // the whole row falls one tile, staying inside chunk (2, 2)
         assert!((8..12).all(|x| get(&w, x, 9) == Element::Sand));
-        let mut dirty: Vec<ChunkCoord> =
-            w.iter().filter(|(_, c)| c.is_dirty()).map(|(&coord, _)| coord).collect();
+        let mut dirty: Vec<ChunkCoord> = w
+            .iter()
+            .filter(|(_, c)| c.is_dirty())
+            .map(|(&coord, _)| coord)
+            .collect();
         dirty.sort_unstable();
         let block: Vec<ChunkCoord> = (1..=3).flat_map(|x| (1..=3).map(move |y| (x, y))).collect();
         assert_eq!(dirty, block);

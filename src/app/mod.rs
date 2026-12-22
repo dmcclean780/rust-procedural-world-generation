@@ -1,7 +1,7 @@
 use eframe::egui;
 use egui::{ComboBox, Pos2, Vec2};
 
-use crate::engine::{grid_math::plot_line, world::World, Tile};
+use crate::engine::{Tile, grid_math::plot_line, world::World};
 
 pub mod frame_timer;
 pub mod viewport;
@@ -155,9 +155,13 @@ impl<T: Tile> App<T> {
             return;
         }
         let (tile_x, tile_y) = self.viewport.screen_to_tile(0, 0);
-        let (w, h, buffer) =
-            (self.viewport.width_tiles, self.viewport.height_tiles, self.viewport.buffer_chunks);
-        self.world.revive_chunks_near_viewport(tile_x, tile_y, w, h, buffer);
+        let (w, h, buffer) = (
+            self.viewport.width_tiles,
+            self.viewport.height_tiles,
+            self.viewport.buffer_chunks,
+        );
+        self.world
+            .revive_chunks_near_viewport(tile_x, tile_y, w, h, buffer);
         self.world.cull_chunks(tile_x, tile_y, w, h, buffer);
         for _ in 0..ticks {
             self.world.update();
@@ -168,7 +172,11 @@ impl<T: Tile> App<T> {
         ui.heading("Controls");
 
         ui.add(egui::Slider::new(&mut self.simulation_speed, 1..=100).text("Simulation Speed"));
-        let label = if self.simulation_running { "Pause" } else { "Run" };
+        let label = if self.simulation_running {
+            "Pause"
+        } else {
+            "Run"
+        };
         if ui.button(label).clicked() {
             self.simulation_running = !self.simulation_running;
         }
@@ -199,16 +207,20 @@ impl<T: Tile> App<T> {
         let max_y = (max.1 as isize + 1) * chunk_px_y - self.viewport.height_pixels as isize;
 
         // max can fall below min when the loaded area is smaller than the view.
-        self.viewport.offset_x = (self.viewport.offset_x - delta.x as isize).clamp(min_x, max_x.max(min_x));
-        self.viewport.offset_y = (self.viewport.offset_y - delta.y as isize).clamp(min_y, max_y.max(min_y));
+        self.viewport.offset_x =
+            (self.viewport.offset_x - delta.x as isize).clamp(min_x, max_x.max(min_x));
+        self.viewport.offset_y =
+            (self.viewport.offset_y - delta.y as isize).clamp(min_y, max_y.max(min_y));
     }
 
     /// Stamp the brush along the line between two viewport-pixel positions.
     pub fn paint_line(&mut self, start: Pos2, end: Pos2, brush_size: usize) {
-        let (start_tile_x, start_tile_y) =
-            self.viewport.screen_to_tile(start.x.floor() as isize, start.y.floor() as isize);
-        let (end_tile_x, end_tile_y) =
-            self.viewport.screen_to_tile(end.x.floor() as isize, end.y.floor() as isize);
+        let (start_tile_x, start_tile_y) = self
+            .viewport
+            .screen_to_tile(start.x.floor() as isize, start.y.floor() as isize);
+        let (end_tile_x, end_tile_y) = self
+            .viewport
+            .screen_to_tile(end.x.floor() as isize, end.y.floor() as isize);
 
         let line_points = plot_line(start_tile_x, start_tile_y, end_tile_x, end_tile_y);
         let brush_radius = (brush_size / 2) as isize;
@@ -233,13 +245,18 @@ impl<T: Tile> App<T> {
             ),
             egui::Sense::click_and_drag(),
         );
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "World view"));
+        response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "World view"));
 
         // Act from the moment a button goes down on the view, not after egui's drag threshold,
         // so a click paints a dot and strokes and pans start where the pointer was pressed.
         let held_on_view = response.is_pointer_button_down_on();
         let (primary, secondary, pointer_delta) = ui.input(|i| {
-            (i.pointer.primary_down(), i.pointer.secondary_down(), i.pointer.delta())
+            (
+                i.pointer.primary_down(),
+                i.pointer.secondary_down(),
+                i.pointer.delta(),
+            )
         });
 
         if held_on_view && secondary {
@@ -265,11 +282,14 @@ impl<T: Tile> App<T> {
 mod tests {
     use super::*;
     use crate::sims::falling_sand::Element;
-    use egui_kittest::{kittest::Queryable, Harness};
+    use egui_kittest::{Harness, kittest::Queryable};
 
     /// A 2x2-chunk world of 8x8 tiles shown 2px per tile in a 32x16px viewport.
     fn small_app() -> App<Element> {
-        App::new(Viewport::new(32, 16, 2, 1), World::new(8, 8, 2, 2).with_seed(1))
+        App::new(
+            Viewport::new(32, 16, 2, 1),
+            World::new(8, 8, 2, 2).with_seed(1),
+        )
     }
 
     fn harness(app: App<Element>) -> Harness<'static, App<Element>> {
@@ -307,7 +327,11 @@ mod tests {
         app.simulation_running = false;
         assert_eq!(app.ticks_this_frame(1.0), 0);
         app.simulation_running = true;
-        assert_eq!(app.ticks_this_frame(FRAME), 1, "time spent paused was not banked");
+        assert_eq!(
+            app.ticks_this_frame(FRAME),
+            1,
+            "time spent paused was not banked"
+        );
     }
 
     #[test]
@@ -354,14 +378,20 @@ mod tests {
 
     #[test]
     fn pan_does_not_panic_when_view_is_larger_than_world() {
-        let mut app = App::new(Viewport::new(64, 64, 2, 1), World::<Element>::new(8, 8, 1, 1));
+        let mut app = App::new(
+            Viewport::new(64, 64, 2, 1),
+            World::<Element>::new(8, 8, 1, 1),
+        );
         app.move_viewport(Vec2::new(-10.0, -10.0));
         assert_eq!((app.viewport.offset_x, app.viewport.offset_y), (0, 0));
     }
 
     #[test]
     fn pan_without_loaded_chunks_is_ignored() {
-        let mut app = App::new(Viewport::new(32, 16, 2, 1), World::<Element>::new(8, 8, 0, 0));
+        let mut app = App::new(
+            Viewport::new(32, 16, 2, 1),
+            World::<Element>::new(8, 8, 0, 0),
+        );
         app.move_viewport(Vec2::new(-10.0, -10.0));
         assert_eq!((app.viewport.offset_x, app.viewport.offset_y), (0, 0));
     }
@@ -385,7 +415,11 @@ mod tests {
         app.world.set_tile(1, 0, Element::Sand);
         let mut h = harness(app);
         h.run_steps(1);
-        assert_eq!(h.state().world.tile(1, 0), Some(Element::Sand), "paused: no update");
+        assert_eq!(
+            h.state().world.tile(1, 0),
+            Some(Element::Sand),
+            "paused: no update"
+        );
         h.get_by_label("Step Simulation").click();
         h.run_steps(2);
         assert_eq!(h.state().world.tile(1, 1), Some(Element::Sand));
@@ -400,7 +434,10 @@ mod tests {
         h.run_steps(1);
         h.get_by_label("Reset Viewport").click();
         h.run_steps(2);
-        assert_eq!((h.state().viewport.offset_x, h.state().viewport.offset_y), (0, 0));
+        assert_eq!(
+            (h.state().viewport.offset_x, h.state().viewport.offset_y),
+            (0, 0)
+        );
     }
 
     #[test]
@@ -420,7 +457,9 @@ mod tests {
         app.world.set_tile(1, 0, Element::Sand);
         let mut h = harness(app); // building the harness may already run a few frames
         let grain_y = |h: &Harness<'static, App<Element>>| {
-            (0..32).find(|&y| h.state().world.tile(1, y) == Some(Element::Sand)).unwrap()
+            (0..32)
+                .find(|&y| h.state().world.tile(1, y) == Some(Element::Sand))
+                .unwrap()
         };
         let before = grain_y(&h);
         h.run_steps(3);
@@ -428,7 +467,12 @@ mod tests {
     }
 
     /// Press `button` at `from`, move to `to`, release.
-    fn drag(h: &mut Harness<'static, App<Element>>, button: egui::PointerButton, from: Pos2, to: Pos2) {
+    fn drag(
+        h: &mut Harness<'static, App<Element>>,
+        button: egui::PointerButton,
+        from: Pos2,
+        to: Pos2,
+    ) {
         let press = |pos, pressed| egui::Event::PointerButton {
             pos,
             button,
@@ -439,7 +483,9 @@ mod tests {
         h.event(press(from, true));
         h.run_steps(1);
         for i in 1..=4 {
-            h.event(egui::Event::PointerMoved(from + (to - from) * (i as f32 / 4.0)));
+            h.event(egui::Event::PointerMoved(
+                from + (to - from) * (i as f32 / 4.0),
+            ));
             h.run_steps(1);
         }
         h.event(press(to, false));
@@ -459,9 +505,15 @@ mod tests {
         let mut h = harness(app);
         h.run_steps(1);
         let origin = viewport_origin(&h);
-        drag(&mut h, egui::PointerButton::Primary, origin + Vec2::new(1.0, 5.0), origin + Vec2::new(13.0, 5.0));
-        let painted: Vec<isize> =
-            (0..8).filter(|&x| h.state().world.tile(x, 2) == Some(Element::Stone)).collect();
+        drag(
+            &mut h,
+            egui::PointerButton::Primary,
+            origin + Vec2::new(1.0, 5.0),
+            origin + Vec2::new(13.0, 5.0),
+        );
+        let painted: Vec<isize> = (0..8)
+            .filter(|&x| h.state().world.tile(x, 2) == Some(Element::Stone))
+            .collect();
         assert_eq!(painted, (0..=6).collect::<Vec<_>>());
         assert_eq!(h.state().last_mouse_pos, None, "stroke ends on release");
     }
@@ -473,8 +525,17 @@ mod tests {
         let mut h = harness(app);
         h.run_steps(1);
         let origin = viewport_origin(&h);
-        drag(&mut h, egui::PointerButton::Secondary, origin + Vec2::new(10.0, 10.0), origin + Vec2::new(10.0, 2.0));
+        drag(
+            &mut h,
+            egui::PointerButton::Secondary,
+            origin + Vec2::new(10.0, 10.0),
+            origin + Vec2::new(10.0, 2.0),
+        );
         assert_eq!(h.state().viewport.offset_y, 8);
-        assert_eq!(h.state().world.tile(5, 5), Some(Element::Empty), "panning must not paint");
+        assert_eq!(
+            h.state().world.tile(5, 5),
+            Some(Element::Empty),
+            "panning must not paint"
+        );
     }
 }

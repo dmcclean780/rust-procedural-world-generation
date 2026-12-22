@@ -1,6 +1,6 @@
 use egui::{ColorImage, TextureHandle, TextureOptions};
 
-use crate::engine::{world::World, Tile};
+use crate::engine::{Tile, world::World};
 
 pub struct Viewport {
     pub width_pixels: usize,
@@ -39,7 +39,10 @@ impl Viewport {
     /// Texels in the tile texture: every tile any view pixel can touch, including partial
     /// tiles on both edges when the offset isn't tile-aligned.
     pub fn texture_size(&self) -> [usize; 2] {
-        [self.width_pixels.div_ceil(self.scale) + 1, self.height_pixels.div_ceil(self.scale) + 1]
+        [
+            self.width_pixels.div_ceil(self.scale) + 1,
+            self.height_pixels.div_ceil(self.scale) + 1,
+        ]
     }
 
     pub fn init_texture(&mut self, ctx: &egui::Context) {
@@ -53,7 +56,10 @@ impl Viewport {
     /// on both sides of the origin.
     pub fn screen_to_tile(&self, pixel_x: isize, pixel_y: isize) -> (isize, isize) {
         let scale = self.scale as isize;
-        ((pixel_x + self.offset_x).div_euclid(scale), (pixel_y + self.offset_y).div_euclid(scale))
+        (
+            (pixel_x + self.offset_x).div_euclid(scale),
+            (pixel_y + self.offset_y).div_euclid(scale),
+        )
     }
 
     /// One RGBA texel per visible tile, row-major, starting at the tile under pixel (0, 0).
@@ -86,11 +92,15 @@ impl Viewport {
     }
 
     pub fn set_texture_from_world<T: Tile>(&mut self, ui: &egui::Ui, world: &World<T>) {
-        let image = ColorImage::from_rgba_unmultiplied(self.texture_size(), &self.render_tiles(world));
+        let image =
+            ColorImage::from_rgba_unmultiplied(self.texture_size(), &self.render_tiles(world));
         match &mut self.texture {
             Some(texture) => texture.set(image, TEXTURE_OPTIONS),
             None => {
-                self.texture = Some(ui.ctx().load_texture("viewport_image", image, TEXTURE_OPTIONS))
+                self.texture = Some(
+                    ui.ctx()
+                        .load_texture("viewport_image", image, TEXTURE_OPTIONS),
+                )
             }
         }
     }
@@ -102,7 +112,10 @@ impl Viewport {
             return;
         };
         let s = self.scale as isize;
-        let shift = egui::vec2(self.offset_x.rem_euclid(s) as f32, self.offset_y.rem_euclid(s) as f32);
+        let shift = egui::vec2(
+            self.offset_x.rem_euclid(s) as f32,
+            self.offset_y.rem_euclid(s) as f32,
+        );
         let [tw, th] = self.texture_size();
         let size = egui::vec2((tw * self.scale) as f32, (th * self.scale) as f32);
         let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
@@ -172,7 +185,12 @@ mod tests {
         for (cx, cy) in [(-1, -1), (0, -1), (-1, 0), (1, 0), (0, 1)] {
             w.get_or_create_chunk(cx, cy);
         }
-        let kinds = [Element::Sand, Element::Stone, Element::Water, Element::Empty];
+        let kinds = [
+            Element::Sand,
+            Element::Stone,
+            Element::Water,
+            Element::Empty,
+        ];
         for y in -4..8 {
             for x in -4..8 {
                 w.set_tile(x, y, kinds[((x * 7 + y * 3).rem_euclid(4)) as usize]);
@@ -207,7 +225,12 @@ mod tests {
         viewport.offset_x = -4;
         let pixels = upscale(&viewport, &viewport.render_tiles(&world));
         for x in 0..8 {
-            let expected = if x < 4 { Element::Stone } else { Element::Empty }.rgba();
+            let expected = if x < 4 {
+                Element::Stone
+            } else {
+                Element::Empty
+            }
+            .rgba();
             assert_eq!(&pixels[x * 4..x * 4 + 3], &expected[..3], "pixel {x}");
         }
     }

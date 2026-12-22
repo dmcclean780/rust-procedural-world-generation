@@ -10,12 +10,16 @@ pub fn plot_line(mut x0: isize, mut y0: isize, x1: isize, y1: isize) -> Vec<(isi
         points.push((x0, y0));
         let e2 = 2 * error;
         if e2 >= dy {
-            if x0 == x1 { break; }
+            if x0 == x1 {
+                break;
+            }
             error += dy;
             x0 += sx;
         }
         if e2 <= dx {
-            if y0 == y1 { break; }
+            if y0 == y1 {
+                break;
+            }
             error += dx;
             y0 += sy;
         }
