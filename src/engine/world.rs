@@ -74,6 +74,12 @@ impl<T: Tile> World<T> {
             .collect();
         self.tick += 1;
 
+        // Processed chunks rest unless a change below wakes them (or a neighbour).
+        for coord in &dirty_coords {
+            if let Some(chunk) = self.alive_chunks.get_mut(coord) {
+                chunk.mark_clean();
+            }
+        }
         for (coord, list) in changes {
             for change in list {
                 self.apply(coord, change);
@@ -109,7 +115,18 @@ impl<T: Tile> World<T> {
     fn set_at(&mut self, coord: ChunkCoord, idx: usize, tile: T) {
         if let Some(chunk) = self.alive_chunks.get_mut(&coord) {
             chunk.tiles[idx] = tile;
-            chunk.mark_dirty();
+            self.wake_around(coord);
+        }
+    }
+
+    /// A change can enable rules in the chunk itself and in any adjacent chunk.
+    fn wake_around(&mut self, coord: ChunkCoord) {
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                if let Some(chunk) = self.alive_chunks.get_mut(&(coord.0 + dx, coord.1 + dy)) {
+                    chunk.mark_dirty();
+                }
+            }
         }
     }
 
@@ -367,9 +384,47 @@ mod tests {
         assert_ne!(snapshot(&a), snapshot(&b));
     }
 
+    fn dirty_count(w: &World<SandTile>) -> usize {
+        w.iter().filter(|(_, chunk)| chunk.is_dirty()).count()
+    }
+
+    fn settle(w: &mut World<SandTile>) {
+        for _ in 0..20 {
+            w.update();
+        }
+    }
+
+    #[test]
+    fn settled_world_has_no_dirty_chunks() {
+        let mut w = world(4, 2);
+        for x in -4..12 {
+            set(&mut w, x, 7, SandTile::Stone);
+        }
+        set(&mut w, 1, 0, SandTile::Sand);
+        settle(&mut w);
+        assert_eq!(get(&w, 1, 6), SandTile::Sand);
+        assert_eq!(dirty_count(&w), 0);
+    }
+
+    #[test]
+    fn change_at_chunk_edge_wakes_the_neighbour() {
+        let mut w = world(4, 2);
+        for x in 0..=2 {
+            set(&mut w, x, 4, SandTile::Stone); // floor is in chunk (0, 1)
+        }
+        set(&mut w, 1, 3, SandTile::Sand); // grain rests in chunk (0, 0)
+        settle(&mut w);
+        assert_eq!(dirty_count(&w), 0);
+        set(&mut w, 1, 4, SandTile::Empty); // remove support from the chunk below
+        w.update();
+        assert_eq!(get(&w, 1, 4), SandTile::Sand);
+    }
+
     #[test]
     fn update_creates_neighbours_around_dirty_chunks() {
         let mut w = world(4, 1);
+        assert_eq!(dirty_count(&w), 0, "an empty world starts at rest");
+        set(&mut w, 1, 1, SandTile::Sand);
         w.update();
         for dy in -1..=1 {
             for dx in -1..=1 {

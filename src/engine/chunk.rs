@@ -30,7 +30,7 @@ impl<T: Tile> Chunk<T> {
             height,
             x,
             y,
-            dirty: true,
+            dirty: false,
         }
     }
 
@@ -40,6 +40,10 @@ impl<T: Tile> Chunk<T> {
 
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
+    }
+
+    pub fn mark_clean(&mut self) {
+        self.dirty = false;
     }
 
     /// Run each tile's rules against `grid` (this chunk at its centre). The first rule
