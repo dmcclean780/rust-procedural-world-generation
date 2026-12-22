@@ -1,23 +1,21 @@
-use crate::{
-    engine::{
-        chunk::{Change, Chunk},
-        neighborhood::ChunkGrid,
-    },
-    tiles::tile_kind::TileKind,
+use crate::engine::{
+    chunk::{Change, Chunk},
+    neighborhood::ChunkGrid,
+    Tile,
 };
 use rayon::prelude::*;
 use std::collections::HashMap;
 
 pub type ChunkCoord = (i32, i32);
 
-pub struct ChunkList {
-    pub alive_chunks: HashMap<ChunkCoord, Chunk>,
-    dead_chunks: HashMap<ChunkCoord, Chunk>,
+pub struct World<T> {
+    alive_chunks: HashMap<ChunkCoord, Chunk<T>>,
+    dead_chunks: HashMap<ChunkCoord, Chunk<T>>,
     pub chunk_width: usize,
     pub chunk_height: usize,
 }
 
-impl ChunkList {
+impl<T: Tile> World<T> {
     pub fn new(
         chunk_width: usize,
         chunk_height: usize,
@@ -53,7 +51,7 @@ impl ChunkList {
         self.extend_chunks(&dirty_coords);
 
         // Compute every change from the pre-tick state in parallel, then apply them in order.
-        let changes: Vec<(ChunkCoord, Vec<Change>)> = dirty_coords
+        let changes: Vec<(ChunkCoord, Vec<Change<T>>)> = dirty_coords
             .par_iter()
             .filter_map(|&coord| {
                 let grid = self.grid(coord);
@@ -68,7 +66,7 @@ impl ChunkList {
         }
     }
 
-    fn apply(&mut self, coord: ChunkCoord, change: Change) {
+    fn apply(&mut self, coord: ChunkCoord, change: Change<T>) {
         match change {
             Change::Set { idx, tile } => self.set_at(coord, idx, tile),
             Change::Swap { idx, to } => {
@@ -80,11 +78,11 @@ impl ChunkList {
         }
     }
 
-    fn tile_at(&self, coord: ChunkCoord, idx: usize) -> Option<TileKind> {
+    fn tile_at(&self, coord: ChunkCoord, idx: usize) -> Option<T> {
         self.alive_chunks.get(&coord).map(|chunk| chunk.tiles[idx])
     }
 
-    fn set_at(&mut self, coord: ChunkCoord, idx: usize, tile: TileKind) {
+    fn set_at(&mut self, coord: ChunkCoord, idx: usize, tile: T) {
         if let Some(chunk) = self.alive_chunks.get_mut(&coord) {
             chunk.tiles[idx] = tile;
             chunk.mark_dirty();
@@ -92,8 +90,8 @@ impl ChunkList {
     }
 
     /// The chunk at `coord` and its 8 neighbours, as a `Neighborhood` expects them.
-    fn grid(&self, coord: ChunkCoord) -> ChunkGrid<'_> {
-        let mut grid: ChunkGrid = [None; 9];
+    fn grid(&self, coord: ChunkCoord) -> ChunkGrid<'_, T> {
+        let mut grid: ChunkGrid<T> = [None; 9];
         for dy in -1..=1 {
             for dx in -1..=1 {
                 grid[((dy + 1) * 3 + (dx + 1)) as usize] =
@@ -103,15 +101,34 @@ impl ChunkList {
         grid
     }
 
-    pub fn get(&self, coord: &ChunkCoord) -> Option<&Chunk> {
+    /// The chunk coordinate and tile index holding world tile (x, y).
+    fn locate(&self, x: isize, y: isize) -> (ChunkCoord, usize) {
+        let (w, h) = (self.chunk_width as isize, self.chunk_height as isize);
+        let coord = (x.div_euclid(w) as i32, y.div_euclid(h) as i32);
+        (coord, (y.rem_euclid(h) * w + x.rem_euclid(w)) as usize)
+    }
+
+    /// The tile at world tile (x, y), or None if its chunk isn't loaded.
+    pub fn tile(&self, x: isize, y: isize) -> Option<T> {
+        let (coord, idx) = self.locate(x, y);
+        self.tile_at(coord, idx)
+    }
+
+    /// Set world tile (x, y) if its chunk is loaded, and wake that chunk.
+    pub fn set_tile(&mut self, x: isize, y: isize, tile: T) {
+        let (coord, idx) = self.locate(x, y);
+        self.set_at(coord, idx, tile);
+    }
+
+    pub fn get(&self, coord: &ChunkCoord) -> Option<&Chunk<T>> {
         self.alive_chunks.get(coord)
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&ChunkCoord, &Chunk)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&ChunkCoord, &Chunk<T>)> {
         self.alive_chunks.iter()
     }
 
-    pub fn get_or_create_chunk(&mut self, x: i32, y: i32) -> &mut Chunk {
+    pub fn get_or_create_chunk(&mut self, x: i32, y: i32) -> &mut Chunk<T> {
         let coord = (x, y);
 
         // Entry API lets us insert if missing and get mutable reference
@@ -120,7 +137,7 @@ impl ChunkList {
             .or_insert_with(|| Chunk::new(self.chunk_width, self.chunk_height, x, y))
     }
 
-    pub fn extend_chunks(&mut self, dirty_chunks: &[ChunkCoord]) {
+    fn extend_chunks(&mut self, dirty_chunks: &[ChunkCoord]) {
         for coord in dirty_chunks {
             let (x, y) = *coord;
             for dy in -1..=1 {
@@ -224,102 +241,70 @@ impl ChunkList {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sims::falling_sand::SandTile;
 
-    fn world(chunk_size: usize, chunks: i32) -> ChunkList {
-        ChunkList::new(chunk_size, chunk_size, chunks, chunks)
+    fn world(chunk_size: usize, chunks: i32) -> World<SandTile> {
+        World::new(chunk_size, chunk_size, chunks, chunks)
     }
 
-    fn locate(w: &ChunkList, x: isize, y: isize) -> (ChunkCoord, usize) {
-        let (cw, ch) = (w.chunk_width as isize, w.chunk_height as isize);
-        let coord = (x.div_euclid(cw) as i32, y.div_euclid(ch) as i32);
-        (coord, (y.rem_euclid(ch) * cw + x.rem_euclid(cw)) as usize)
+    fn set(w: &mut World<SandTile>, x: isize, y: isize, tile: SandTile) {
+        w.set_tile(x, y, tile);
     }
 
-    fn set(w: &mut ChunkList, x: isize, y: isize, kind: TileKind) {
-        let (coord, idx) = locate(w, x, y);
-        w.alive_chunks.get_mut(&coord).unwrap().tiles[idx] = kind;
+    fn get(w: &World<SandTile>, x: isize, y: isize) -> SandTile {
+        w.tile(x, y).expect("tile should be loaded")
     }
-
-    fn get(w: &ChunkList, x: isize, y: isize) -> TileKind {
-        let (coord, idx) = locate(w, x, y);
-        w.alive_chunks[&coord].tiles[idx]
-    }
-
-    fn live_cells(w: &ChunkList, size: isize) -> Vec<(isize, isize)> {
-        let mut cells = Vec::new();
-        for y in 0..size {
-            for x in 0..size {
-                if get(w, x, y) == TileKind::GameOfLife {
-                    cells.push((x, y));
-                }
-            }
-        }
-        cells
-    }
-
     #[test]
     fn sand_falls_one_tile_per_update() {
         let mut w = world(4, 2);
-        set(&mut w, 1, 0, TileKind::Sand);
+        set(&mut w, 1, 0, SandTile::Sand);
         w.update();
-        assert_eq!(get(&w, 1, 0), TileKind::Empty);
-        assert_eq!(get(&w, 1, 1), TileKind::Sand);
+        assert_eq!(get(&w, 1, 0), SandTile::Empty);
+        assert_eq!(get(&w, 1, 1), SandTile::Sand);
     }
 
     #[test]
     fn sand_falls_across_chunk_boundary() {
         let mut w = world(4, 2);
-        set(&mut w, 1, 3, TileKind::Sand);
+        set(&mut w, 1, 3, SandTile::Sand);
         w.update();
-        assert_eq!(get(&w, 1, 3), TileKind::Empty);
-        assert_eq!(get(&w, 1, 4), TileKind::Sand);
+        assert_eq!(get(&w, 1, 3), SandTile::Empty);
+        assert_eq!(get(&w, 1, 4), SandTile::Sand);
     }
 
     #[test]
     fn sand_slides_diagonally_off_stone() {
         let mut w = world(4, 2);
-        set(&mut w, 2, 1, TileKind::Sand);
-        set(&mut w, 2, 2, TileKind::Stone);
+        set(&mut w, 2, 1, SandTile::Sand);
+        set(&mut w, 2, 2, SandTile::Stone);
         w.update();
-        assert_eq!(get(&w, 2, 1), TileKind::Empty);
-        let left = get(&w, 1, 2) == TileKind::Sand;
-        let right = get(&w, 3, 2) == TileKind::Sand;
+        assert_eq!(get(&w, 2, 1), SandTile::Empty);
+        let left = get(&w, 1, 2) == SandTile::Sand;
+        let right = get(&w, 3, 2) == SandTile::Sand;
         assert!(left ^ right, "sand should land on exactly one diagonal");
     }
 
     #[test]
     fn sand_rests_when_below_and_diagonals_blocked() {
         let mut w = world(4, 2);
-        set(&mut w, 2, 1, TileKind::Sand);
+        set(&mut w, 2, 1, SandTile::Sand);
         for x in 1..=3 {
-            set(&mut w, x, 2, TileKind::Stone);
+            set(&mut w, x, 2, SandTile::Stone);
         }
         w.update();
-        assert_eq!(get(&w, 2, 1), TileKind::Sand);
+        assert_eq!(get(&w, 2, 1), SandTile::Sand);
     }
 
     #[test]
-    fn game_of_life_blinker_oscillates_across_chunk_edge() {
-        let mut w = world(4, 2);
-        // vertical blinker centred on the chunk corner column x=4
-        for y in 3..=5 {
-            set(&mut w, 4, y, TileKind::GameOfLife);
-        }
-        w.update();
-        assert_eq!(live_cells(&w, 8), vec![(3, 4), (4, 4), (5, 4)]);
-        w.update();
-        assert_eq!(live_cells(&w, 8), vec![(4, 3), (4, 4), (4, 5)]);
-    }
-
-    #[test]
-    fn game_of_life_block_is_still() {
-        let mut w = world(4, 2);
-        let block = vec![(3, 3), (4, 3), (3, 4), (4, 4)];
-        for &(x, y) in &block {
-            set(&mut w, x, y, TileKind::GameOfLife);
-        }
-        w.update();
-        assert_eq!(live_cells(&w, 8), block);
+    fn tile_access_uses_floor_coordinates_and_unloaded_is_none() {
+        let mut w = world(4, 1);
+        w.get_or_create_chunk(-1, -1);
+        set(&mut w, -1, -1, SandTile::Stone);
+        assert_eq!(w.get(&(-1, -1)).unwrap().tiles[15], SandTile::Stone);
+        assert_eq!(w.tile(-1, -1), Some(SandTile::Stone));
+        assert_eq!(w.tile(100, 0), None);
+        set(&mut w, 100, 0, SandTile::Stone); // ignored: chunk not loaded
+        assert_eq!(w.tile(100, 0), None);
     }
 
     #[test]

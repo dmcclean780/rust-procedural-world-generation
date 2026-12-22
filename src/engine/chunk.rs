@@ -1,21 +1,18 @@
-use crate::{
-    engine::{
-        action::Action,
-        neighborhood::{ChunkGrid, Neighborhood},
-        world::ChunkCoord,
-    },
-    tiles::tile_kind::TileKind,
+use crate::engine::{
+    neighborhood::{ChunkGrid, Neighborhood},
+    world::ChunkCoord,
+    Action, Tile,
 };
 
 /// A change produced by a tick, resolved to concrete tile positions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Change {
-    Set { idx: usize, tile: TileKind },
+pub enum Change<T> {
+    Set { idx: usize, tile: T },
     Swap { idx: usize, to: (ChunkCoord, usize) },
 }
 
-pub struct Chunk {
-    pub tiles: Vec<TileKind>, // row-major order
+pub struct Chunk<T> {
+    pub tiles: Vec<T>, // row-major order
     dirty: bool,
     pub width: usize,
     pub height: usize,
@@ -23,10 +20,10 @@ pub struct Chunk {
     pub y: i32,
 }
 
-impl Chunk {
+impl<T: Tile> Chunk<T> {
     pub fn new(width: usize, height: usize, x: i32, y: i32) -> Self {
         Self {
-            tiles: vec![TileKind::Empty; width * height],
+            tiles: vec![T::EMPTY; width * height],
             width,
             height,
             x,
@@ -45,7 +42,7 @@ impl Chunk {
 
     /// Run each tile's rules against `grid` (this chunk at its centre). The first rule
     /// that acts wins for that tile.
-    pub fn update(&self, grid: &ChunkGrid) -> Vec<Change> {
+    pub fn update(&self, grid: &ChunkGrid<T>) -> Vec<Change<T>> {
         let mut changes = Vec::new();
         for y in 0..self.height {
             for x in 0..self.width {

@@ -1,6 +1,6 @@
 use egui::{ColorImage, TextureHandle, TextureOptions};
 
-use crate::{engine::world::ChunkList, colors::COLORS_RGBA, tiles::tile_kind::TileKind};
+use crate::engine::{world::World, Tile};
 
 pub struct Viewport {
     pub width_pixels: usize,
@@ -47,39 +47,19 @@ impl Viewport {
         }
     }
 
-    pub fn convert_viewport_tiles_to_rgba_buffer(
-        &self,
-        alive_chunks: &ChunkList,
-    ) -> Vec<u8> {
+    pub fn render_rgba<T: Tile>(&self, world: &World<T>) -> Vec<u8> {
         let mut buffer = vec![0u8; self.width_pixels * self.height_pixels * 4];
         let scale = self.scale as isize;
-        let chunk_w = alive_chunks.chunk_width;
-        let chunk_h = alive_chunks.chunk_height;
 
         for pixel_y in 0..self.height_pixels {
             for pixel_x in 0..self.width_pixels {
-                // Compute world tile coordinates
                 let world_tile_x = (pixel_x as isize + self.offset_x) / scale;
                 let world_tile_y = (pixel_y as isize + self.offset_y) / scale;
 
-                // Determine which chunk this tile belongs to
-                let chunk_x = world_tile_x.div_euclid(chunk_w as isize);
-                let chunk_y = world_tile_y.div_euclid(chunk_h as isize);
+                let tile = world.tile(world_tile_x, world_tile_y).unwrap_or(T::EMPTY);
+                let mut color = tile.rgba();
+                color[3] = shade(color, world_tile_x, world_tile_y);
 
-                // Local coordinates inside the chunk
-                let local_x = world_tile_x.rem_euclid(chunk_w as isize) as usize;
-                let local_y = world_tile_y.rem_euclid(chunk_h as isize) as usize;
-
-                let tile = alive_chunks
-                    .get(&(chunk_x as i32, chunk_y as i32))
-                    .map(|c| c.tiles[local_y * c.width + local_x])
-                    .unwrap_or(TileKind::Empty);
-
-                // Convert tile to RGBA
-                let mut color = COLORS_RGBA[tile.to_colors().as_u8() as usize];
-                color[3] = tile.to_colors().random_alpha(world_tile_x as u32, world_tile_y as u32);
-
-                // Write to pixel buffer
                 let dst_idx = (pixel_y * self.width_pixels + pixel_x) * 4;
                 buffer[dst_idx..dst_idx + 4].copy_from_slice(&color);
             }
@@ -88,9 +68,8 @@ impl Viewport {
         buffer
     }
 
-    pub fn set_texture_from_chunks(&mut self, ui: &egui::Ui, alive_chunks: &ChunkList) {
-
-        let viewport_pixels = self.convert_viewport_tiles_to_rgba_buffer(alive_chunks);
+    pub fn set_texture_from_world<T: Tile>(&mut self, ui: &egui::Ui, world: &World<T>) {
+        let viewport_pixels = self.render_rgba(world);
 
         let image = ColorImage::from_rgba_unmultiplied(
             [self.width_pixels, self.height_pixels],
@@ -108,4 +87,12 @@ impl Viewport {
             ));
         }
     }
+}
+
+/// Per-tile alpha in 180..=255, a cheap deterministic hash so flat areas look grainy.
+fn shade(rgba: [u8; 4], x: isize, y: isize) -> u8 {
+    let hash = (x as u32).wrapping_mul(374761393)
+        ^ (y as u32).wrapping_mul(668265263)
+        ^ u32::from_le_bytes(rgba).wrapping_mul(362437);
+    180 + (hash % 76) as u8
 }
