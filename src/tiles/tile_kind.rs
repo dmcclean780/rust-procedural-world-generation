@@ -1,7 +1,6 @@
+use crate::{engine::{action::Action, neighborhood::Neighborhood}, colors::Colors, tiles::{empty::Empty, game_of_life::GameOfLife, powder::Powder, base_elements::{Sand, Stone}}};
 
-use crate::{engine::{action::Action, chunk::Chunk}, colors::Colors, tiles::{empty::Empty, game_of_life::GameOfLife, powder::Powder, base_elements::{Sand, Stone}}};
-
-pub type Rule = fn(usize, usize, &Chunk, &[&Chunk]) -> Action;
+pub type Rule = fn(&Neighborhood) -> Action;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TileKind {

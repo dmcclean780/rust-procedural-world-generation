@@ -1,116 +1,51 @@
-use crate::engine::chunk::Chunk;
+use crate::{
+    engine::{chunk::Chunk, world::ChunkCoord},
+    tiles::tile_kind::TileKind,
+};
 
-pub fn below_tile(
+/// A chunk and its 8 neighbours, indexed `(dy + 1) * 3 + (dx + 1)`; the centre is index 4.
+pub type ChunkGrid<'a> = [Option<&'a Chunk>; 9];
+
+/// What a rule sees: one tile and everything around it, addressed by relative offset.
+pub struct Neighborhood<'a> {
+    chunks: &'a ChunkGrid<'a>,
     x: usize,
     y: usize,
-    chunk: &Chunk,
-    neighbors: &[&Chunk],
-) -> Option<(usize, bool, (i32, i32))> {
-    vertical_tile(x, y, chunk, neighbors, true)
 }
 
-pub fn below_right_tile(
-    x: usize,
-    y: usize,
-    chunk: &Chunk,
-    neighbors: &[&Chunk],
-) -> Option<(usize, bool, (i32, i32))> {
-    diagonal_tile(x, y, chunk, neighbors, true, true)
-}
-
-pub fn below_left_tile(
-    x: usize,
-    y: usize,
-    chunk: &Chunk,
-    neighbors: &[&Chunk],
-) -> Option<(usize, bool, (i32, i32))> {
-    diagonal_tile(x, y, chunk, neighbors, true, false)
-}
-
-fn vertical_tile(
-    x: usize,
-    y: usize,
-    chunk: &Chunk,
-    neighbors: &[&Chunk],
-    down: bool,
-) -> Option<(usize, bool, (i32, i32))> {
-
-    let offset_y: i32 = if down { 1 } else { -1 };
-    let offset_x: i32 = 0;
-
-    get_tile(x, y, chunk, neighbors, offset_x, offset_y)
-}
-
-fn diagonal_tile(
-    x: usize,
-    y: usize,
-    chunk: &Chunk,
-    neighbors: &[&Chunk],
-    down: bool,
-    right: bool,
-) -> Option<(usize, bool, (i32, i32))> {
-    let offset_x: i32 = if right { 1 } else { -1 };
-    let offset_y: i32 = if down { 1 } else { -1 };
-
-    get_tile(x, y, chunk, neighbors, offset_x, offset_y)
-}
-
-fn get_tile(
-    x: usize,
-    y: usize,
-    chunk: &Chunk,
-    neighbors: &[&Chunk],
-    offset_x: i32,
-    offset_y: i32,
-) -> Option<(usize, bool, (i32, i32))> {
-    let mut next_y = y as i32 + offset_y;
-    let mut next_x = x as i32 + offset_x;
-    let mut chunk_x = chunk.x;
-    let mut chunk_y = chunk.y;
-
-    let crossed_y = next_y >= chunk.height as i32 || next_y < 0;
-    let crossed_x = next_x >= chunk.width as i32 || next_x < 0;
-
-    if crossed_y {
-        if offset_y > 0 {
-            next_y = 0; // moved down → top row of neighbor
-        } else {
-            next_y = chunk.height as i32 - 1; // moved up → bottom row of neighbor
-        }
-        chunk_y += offset_y;
+impl<'a> Neighborhood<'a> {
+    pub fn new(chunks: &'a ChunkGrid<'a>, x: usize, y: usize) -> Self {
+        Self { chunks, x, y }
     }
 
-    if crossed_x {
-        if offset_x > 0 {
-            next_x = 0; // moved right, wrap to left edge of neighbor
-        } else {
-            next_x = chunk.width as i32 - 1; // moved left, wrap to right edge of neighbor
-        }
-        chunk_x += offset_x;
+    fn center(&self) -> &'a Chunk {
+        self.chunks[4].expect("neighbourhood centre chunk must exist")
     }
 
-    let cross_chunk = crossed_y || crossed_x;
-
-    if !cross_chunk {
-        let next_idx = (next_y * chunk.width as i32 + next_x) as usize;
-        return Some((next_idx, false, (chunk.x, chunk.y)));
+    pub fn tile(&self) -> TileKind {
+        let c = self.center();
+        c.tiles[self.y * c.width + self.x]
     }
 
-    // Find neighbor chunk
-    let neighbor_coord = (chunk_x, chunk_y);
-    if let Some(&neighbor_chunk) = neighbors.iter().find(|c| (c.x, c.y) == neighbor_coord) {
-        if next_y < neighbor_chunk.height as i32
-            && next_x < neighbor_chunk.width as i32
-            && next_y >= 0
-            && next_x >= 0
-        {
-            let below_idx = (next_y * neighbor_chunk.width as i32 + next_x) as usize;
-            Some((below_idx, true, neighbor_coord))
-        } else {
-            None
-        }
-    } else {
-        None
+    /// The tile at offset (dx, dy), or None if it lies in a chunk that isn't loaded.
+    pub fn get(&self, dx: isize, dy: isize) -> Option<TileKind> {
+        self.locate(dx, dy).map(|(chunk, idx)| chunk.tiles[idx])
+    }
+
+    /// The chunk coordinate and tile index at offset (dx, dy), if that chunk is loaded.
+    pub fn resolve(&self, dx: isize, dy: isize) -> Option<(ChunkCoord, usize)> {
+        self.locate(dx, dy).map(|(chunk, idx)| ((chunk.x, chunk.y), idx))
+    }
+
+    /// Offsets may reach at most one chunk away in each direction.
+    fn locate(&self, dx: isize, dy: isize) -> Option<(&'a Chunk, usize)> {
+        let c = self.center();
+        let (w, h) = (c.width as isize, c.height as isize);
+        let (nx, ny) = (self.x as isize + dx, self.y as isize + dy);
+        let (cx, cy) = (nx.div_euclid(w), ny.div_euclid(h));
+        assert!(cx.abs() <= 1 && cy.abs() <= 1, "offset ({dx},{dy}) reaches past adjacent chunks");
+        let chunk = self.chunks[((cy + 1) * 3 + (cx + 1)) as usize]?;
+        Some((chunk, (ny.rem_euclid(h) * w + nx.rem_euclid(w)) as usize))
     }
 }
 
@@ -119,38 +54,69 @@ mod tests {
     use super::*;
 
     fn chunk(x: i32, y: i32) -> Chunk {
-        Chunk::new(4, 4, x, y, true)
+        Chunk::new(4, 4, x, y)
+    }
+
+    /// Every chunk in the 3x3 block around (0, 0).
+    fn all_chunks() -> Vec<Chunk> {
+        (-1..=1).flat_map(|y| (-1..=1).map(move |x| chunk(x, y))).collect()
+    }
+
+    fn grid(chunks: &[Chunk]) -> ChunkGrid<'_> {
+        let mut g: ChunkGrid = [None; 9];
+        for c in chunks {
+            g[((c.y + 1) * 3 + (c.x + 1)) as usize] = Some(c);
+        }
+        g
     }
 
     #[test]
-    fn below_inside_chunk_is_same_chunk() {
-        let c = chunk(0, 0);
-        assert_eq!(below_tile(1, 1, &c, &[]), Some((9, false, (0, 0))));
+    fn resolve_inside_chunk_stays_in_centre() {
+        let chunks = all_chunks();
+        let g = grid(&chunks);
+        assert_eq!(Neighborhood::new(&g, 1, 1).resolve(0, 1), Some(((0, 0), 9)));
     }
 
     #[test]
-    fn below_bottom_row_crosses_into_chunk_below() {
-        let c = chunk(0, 0);
-        let below = chunk(0, 1);
-        assert_eq!(below_tile(2, 3, &c, &[&below]), Some((2, true, (0, 1))));
+    fn resolve_crosses_into_each_adjacent_chunk() {
+        let chunks = all_chunks();
+        let g = grid(&chunks);
+        let corner = Neighborhood::new(&g, 3, 3);
+        assert_eq!(corner.resolve(0, 1), Some(((0, 1), 3)));
+        assert_eq!(corner.resolve(1, 0), Some(((1, 0), 12)));
+        assert_eq!(corner.resolve(1, 1), Some(((1, 1), 0)));
+        let origin = Neighborhood::new(&g, 0, 0);
+        assert_eq!(origin.resolve(-1, 0), Some(((-1, 0), 3)));
+        assert_eq!(origin.resolve(0, -1), Some(((0, -1), 12)));
+        assert_eq!(origin.resolve(-1, -1), Some(((-1, -1), 15)));
     }
 
     #[test]
-    fn crossing_into_missing_chunk_is_none() {
-        let c = chunk(0, 0);
-        assert_eq!(below_tile(2, 3, &c, &[]), None);
+    fn resolve_into_missing_chunk_is_none() {
+        let chunks = [chunk(0, 0)];
+        let g = grid(&chunks);
+        assert_eq!(Neighborhood::new(&g, 3, 3).resolve(0, 1), None);
+        assert_eq!(Neighborhood::new(&g, 3, 3).get(0, 1), None);
     }
 
     #[test]
-    fn diagonals_cross_sideways_and_corner() {
-        let c = chunk(0, 0);
-        let right = chunk(1, 0);
-        let left = chunk(-1, 0);
-        let below_right = chunk(1, 1);
-        let neighbors = [&right, &left, &below_right];
-        assert_eq!(below_right_tile(1, 1, &c, &neighbors), Some((10, false, (0, 0))));
-        assert_eq!(below_right_tile(3, 1, &c, &neighbors), Some((8, true, (1, 0))));
-        assert_eq!(below_left_tile(0, 1, &c, &neighbors), Some((11, true, (-1, 0))));
-        assert_eq!(below_right_tile(3, 3, &c, &neighbors), Some((0, true, (1, 1))));
+    fn get_reads_tiles_in_centre_and_neighbours() {
+        let mut chunks = all_chunks();
+        chunks[4].tiles[5] = TileKind::Sand; // centre (1, 1)
+        chunks[7].tiles[1] = TileKind::Stone; // chunk (0, 1), local (1, 0)
+        let g = grid(&chunks);
+        let n = Neighborhood::new(&g, 1, 1);
+        assert_eq!(n.tile(), TileKind::Sand);
+        assert_eq!(n.get(0, 0), Some(TileKind::Sand));
+        assert_eq!(n.get(0, 3), Some(TileKind::Stone));
+        assert_eq!(n.get(1, 0), Some(TileKind::Empty));
+    }
+
+    #[test]
+    #[should_panic(expected = "reaches past adjacent chunks")]
+    fn resolve_rejects_offsets_beyond_one_chunk() {
+        let chunks = all_chunks();
+        let g = grid(&chunks);
+        Neighborhood::new(&g, 0, 0).resolve(0, 8);
     }
 }

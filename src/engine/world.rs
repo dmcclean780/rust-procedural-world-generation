@@ -1,5 +1,8 @@
 use crate::{
-    engine::{action::Action, chunk::Chunk},
+    engine::{
+        chunk::{Change, Chunk},
+        neighborhood::ChunkGrid,
+    },
     tiles::tile_kind::TileKind,
 };
 use rayon::prelude::*;
@@ -26,7 +29,7 @@ impl ChunkList {
         for y in 0..chunk_y_num {
             for x in 0..chunk_x_num {
                 let coord = (x, y);
-                chunks.insert(coord, Chunk::new(chunk_width, chunk_height, x, y, true));
+                chunks.insert(coord, Chunk::new(chunk_width, chunk_height, x, y));
             }
         }
 
@@ -49,107 +52,55 @@ impl ChunkList {
         // Ensure neighbors exist for edge chunks
         self.extend_chunks(&dirty_coords);
 
-        let mut next_actions: HashMap<ChunkCoord, Vec<Action>> = HashMap::new();
+        // Compute every change from the pre-tick state in parallel, then apply them in order.
+        let changes: Vec<(ChunkCoord, Vec<Change>)> = dirty_coords
+            .par_iter()
+            .filter_map(|&coord| {
+                let grid = self.grid(coord);
+                grid[4].map(|chunk| (coord, chunk.update(&grid)))
+            })
+            .collect();
 
-        // Process chunks in color groups (9-color scheme)
-        for color in 0..9 {
-            let chunks_of_color: Vec<ChunkCoord> = dirty_coords
-                .iter()
-                .copied()
-                .filter(|&(x, y)| {
-                    let rx = x.rem_euclid(3);
-                    let ry = y.rem_euclid(3);
-                    (rx, ry) == self.color_to_coords(color, 3)
-                })
-                .collect();
-
-            // Phase 1: parallel compute next states (read-only)
-            let updates: Vec<(ChunkCoord, Vec<Action>)> = chunks_of_color
-                .par_iter()
-                .filter_map(|coord| {
-                    let neighbors = self.get_neighbors(*coord);
-                    if let Some(chunk) = self.alive_chunks.get(coord) {
-                        let new_tiles = chunk.update(&neighbors);
-                        Some((*coord, new_tiles))
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-
-            // Collect Actions and dirty chunks
-            for (coord, actions) in updates {
-                next_actions.insert(coord, actions);
-            }
-        }
-
-        let mut cross_swaps = Vec::new();
-
-        // Commit new actions
-        for (coord, actions) in next_actions {
-            if let Some(chunk) = self.alive_chunks.get_mut(&coord) {
-                for action in actions {
-                    match action {
-                        Action::Replace(idx, new_kind) => {
-                            chunk.tiles[idx] = new_kind;
-                            chunk.mark_dirty();
-                        }
-                        Action::Destroy(idx) => {
-                            chunk.tiles[idx] = TileKind::Empty;
-                            chunk.mark_dirty();
-                        }
-                        Action::Swap(idx_a, idx_b) => {
-                            chunk.tiles.swap(idx_a, idx_b);
-                            chunk.mark_dirty();
-                        }
-                        Action::SwapCrossChunk(idx_a, neighbor_coord, idx_b, tile_kind) => {
-                            // push into neighbor (deferred)
-                            cross_swaps.push((coord, idx_a, neighbor_coord, idx_b, tile_kind));
-                        }
-                        Action::None => {
-                            chunk.mark_clean();
-                        }
-                    }
-                }
-            }
-        }
-
-        for (coord, idx_a, neighbor_coord, idx_b, tile_kind) in cross_swaps {
-            // careful: fetch chunks separately
-            let other_tile =
-                if let Some(neighbor_chunk) = self.alive_chunks.get_mut(&neighbor_coord) {
-                    let other_tile = neighbor_chunk.tiles[idx_b];
-                    neighbor_chunk.tiles[idx_b] = tile_kind;
-                    neighbor_chunk.mark_dirty();
-                    other_tile
-                } else {
-                    TileKind::Empty
-                };
-
-            if let Some(chunk) = self.alive_chunks.get_mut(&coord) {
-                chunk.tiles[idx_a] = other_tile;
-                chunk.mark_dirty();
+        for (coord, list) in changes {
+            for change in list {
+                self.apply(coord, change);
             }
         }
     }
 
-    fn get_neighbors(&self, coord: ChunkCoord) -> Vec<&Chunk> {
-        let mut neighbors = Vec::new();
-        let (x, y) = coord;
-
-        for dy in -1..=1 {
-            for dx in -1..=1 {
-                if dx == 0 && dy == 0 {
-                    continue; // skip self
-                }
-                let neighbor_coord = (x + dx, y + dy);
-                if let Some(neighbor) = self.alive_chunks.get(&neighbor_coord) {
-                    neighbors.push(neighbor);
+    fn apply(&mut self, coord: ChunkCoord, change: Change) {
+        match change {
+            Change::Set { idx, tile } => self.set_at(coord, idx, tile),
+            Change::Swap { idx, to } => {
+                if let (Some(a), Some(b)) = (self.tile_at(coord, idx), self.tile_at(to.0, to.1)) {
+                    self.set_at(coord, idx, b);
+                    self.set_at(to.0, to.1, a);
                 }
             }
         }
+    }
 
-        neighbors
+    fn tile_at(&self, coord: ChunkCoord, idx: usize) -> Option<TileKind> {
+        self.alive_chunks.get(&coord).map(|chunk| chunk.tiles[idx])
+    }
+
+    fn set_at(&mut self, coord: ChunkCoord, idx: usize, tile: TileKind) {
+        if let Some(chunk) = self.alive_chunks.get_mut(&coord) {
+            chunk.tiles[idx] = tile;
+            chunk.mark_dirty();
+        }
+    }
+
+    /// The chunk at `coord` and its 8 neighbours, as a `Neighborhood` expects them.
+    fn grid(&self, coord: ChunkCoord) -> ChunkGrid<'_> {
+        let mut grid: ChunkGrid = [None; 9];
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                grid[((dy + 1) * 3 + (dx + 1)) as usize] =
+                    self.alive_chunks.get(&(coord.0 + dx, coord.1 + dy));
+            }
+        }
+        grid
     }
 
     pub fn get(&self, coord: &ChunkCoord) -> Option<&Chunk> {
@@ -166,7 +117,7 @@ impl ChunkList {
         // Entry API lets us insert if missing and get mutable reference
         self.alive_chunks
             .entry(coord)
-            .or_insert_with(|| Chunk::new(self.chunk_width, self.chunk_height, x, y, true))
+            .or_insert_with(|| Chunk::new(self.chunk_width, self.chunk_height, x, y))
     }
 
     pub fn extend_chunks(&mut self, dirty_chunks: &[ChunkCoord]) {
@@ -267,12 +218,6 @@ impl ChunkList {
         }
 
         revived
-    }
-
-    fn color_to_coords(&self, color: i32, n: i32) -> (i32, i32) {
-        let cx = (color % n + n) % n; // or just color.rem_euclid(n)
-        let cy = (color / n) % n;
-        (cx, cy)
     }
 }
 

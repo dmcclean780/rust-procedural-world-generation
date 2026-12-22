@@ -1,5 +1,18 @@
-use crate::{engine::action::Action, tiles::tile_kind::TileKind};
-use rand::prelude::*;
+use crate::{
+    engine::{
+        action::Action,
+        neighborhood::{ChunkGrid, Neighborhood},
+        world::ChunkCoord,
+    },
+    tiles::tile_kind::TileKind,
+};
+
+/// A change produced by a tick, resolved to concrete tile positions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    Set { idx: usize, tile: TileKind },
+    Swap { idx: usize, to: (ChunkCoord, usize) },
+}
 
 pub struct Chunk {
     pub tiles: Vec<TileKind>, // row-major order
@@ -11,33 +24,14 @@ pub struct Chunk {
 }
 
 impl Chunk {
-    pub fn new(width: usize, height: usize, x: i32, y: i32, blank: bool) -> Self {
-        let dirty = true;
-
-        let mut tiles = Vec::with_capacity(width * height);
-
-        let mut rng = rand::rng();
-
-        if !blank {
-            for _ in 0..(width * height) {
-                tiles.push(if rng.random_bool(0.2) {
-                    TileKind::GameOfLife
-                } else {
-                    TileKind::Empty
-                });
-            }
-        } else {
-            for _ in 0..(width * height) {
-                tiles.push(TileKind::Empty);
-            }
-        }
+    pub fn new(width: usize, height: usize, x: i32, y: i32) -> Self {
         Self {
-            tiles,
+            tiles: vec![TileKind::Empty; width * height],
             width,
             height,
             x,
             y,
-            dirty,
+            dirty: true,
         }
     }
 
@@ -49,32 +43,28 @@ impl Chunk {
         self.dirty = true;
     }
 
-    pub fn mark_clean(&mut self) {
-        self.dirty = false;
-    }
-
-    pub fn update(
-        &self,
-        chunk_neighbors: &[&Chunk],
-    ) -> std::vec::Vec<Action> {
-        let mut actions = Vec::new();
-
+    /// Run each tile's rules against `grid` (this chunk at its centre). The first rule
+    /// that acts wins for that tile.
+    pub fn update(&self, grid: &ChunkGrid) -> Vec<Change> {
+        let mut changes = Vec::new();
         for y in 0..self.height {
             for x in 0..self.width {
+                let n = Neighborhood::new(grid, x, y);
                 let idx = y * self.width + x;
-                let tile_kind = self.tiles[idx];
-
-                // run rules to get an action
-                for rule in tile_kind.rules() {
-                    let action = rule(x, y, self, chunk_neighbors);
-                    if !matches!(action, Action::None) {
-                        actions.push(action.clone());
-                        break; // only one action per tile per update
+                for rule in self.tiles[idx].rules() {
+                    match rule(&n) {
+                        Action::None => continue,
+                        Action::Become(tile) => changes.push(Change::Set { idx, tile }),
+                        Action::Swap { dx, dy } => {
+                            if let Some(to) = n.resolve(dx, dy) {
+                                changes.push(Change::Swap { idx, to });
+                            }
+                        }
                     }
+                    break;
                 }
             }
         }
-
-        actions
+        changes
     }
 }
