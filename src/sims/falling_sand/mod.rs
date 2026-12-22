@@ -1,10 +1,9 @@
 mod behaviours;
 mod elements;
+mod reactions;
 
-use crate::engine::{Action, Rule, Tile, neighborhood::Neighborhood};
-use behaviours::reaction::{self, Reaction};
+use crate::engine::{Rule, Tile};
 use elements::Material;
-use rand::rngs::StdRng;
 
 /// Declares the `Element` enum from a list of element names. Each name must match a
 /// struct in `elements` that implements `Material`; that struct defines the element.
@@ -48,20 +47,6 @@ macro_rules! elements {
 }
 
 elements!(Empty, Sand, Stone, Water, Oil, Alcohol, Spirit);
-
-/// Every reaction, each declared once. The first element of a recipe carries `react`.
-const REACTIONS: &[Reaction<Element>] = &[Reaction {
-    a: Element::Alcohol,
-    b: Element::Water,
-    a_becomes: Element::Spirit,
-    b_becomes: Element::Spirit,
-    chance: 0.05,
-}];
-
-/// The reaction rule for falling sand's elements (rules are plain fns, so the table is fixed here).
-fn react(n: &Neighborhood<Element>, rng: &mut StdRng) -> Action<Element> {
-    reaction::react(REACTIONS, n, rng)
-}
 
 impl Tile for Element {
     const EMPTY: Self = Element::Empty;

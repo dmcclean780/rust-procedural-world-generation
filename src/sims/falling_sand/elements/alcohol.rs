@@ -4,7 +4,7 @@ use crate::{
     sims::falling_sand::{
         Element,
         behaviours::{liquid, powder},
-        react,
+        reactions::react,
     },
 };
 
@@ -15,7 +15,7 @@ impl Material for Alcohol {
     const RGBA: [u8; 4] = [210, 225, 245, 255];
     /// The lightest liquid: floats on oil and water.
     const DENSITY: u8 = 70;
-    /// Moves before it mixes, so it only reacts once it comes to rest (see `REACTIONS`).
+    /// Moves before it mixes, so it only reacts once it comes to rest (see `reactions`).
     const RULES: &'static [Rule<Element>] = &[
         powder::fall_down,
         powder::fall_diagonal,
