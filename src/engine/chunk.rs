@@ -11,7 +11,8 @@ use crate::engine::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change<T> {
     Set { idx: usize, seen: T, tile: T },
-    Swap { idx: usize, seen: T, to: (ChunkCoord, usize), to_seen: T },
+    /// Two tiles set together (a swap or a reaction); applied only if both are unchanged.
+    Pair { idx: usize, seen: T, tile: T, to: (ChunkCoord, usize), to_seen: T, to_tile: T },
 }
 
 /// What one chunk wants to do this tick.
@@ -71,9 +72,12 @@ impl<T: Tile> Chunk<T> {
                             changes.push(Change::Set { idx, seen: n.tile(), tile })
                         }
                         Action::Swap { dx, dy } => {
-                            if let (Some(to), Some(to_seen)) = (n.resolve(dx, dy), n.get(dx, dy)) {
-                                changes.push(Change::Swap { idx, seen: n.tile(), to, to_seen });
+                            if let Some(to_seen) = n.get(dx, dy) {
+                                changes.extend(pair(&n, idx, dx, dy, to_seen, n.tile()));
                             }
+                        }
+                        Action::Pair { dx, dy, tile, other } => {
+                            changes.extend(pair(&n, idx, dx, dy, tile, other))
                         }
                     }
                     break;
@@ -82,4 +86,11 @@ impl<T: Tile> Chunk<T> {
         }
         ChunkUpdate { changes, waiting }
     }
+}
+
+/// Resolve "this tile becomes `tile`, the one at (dx, dy) becomes `to_tile`"; None if
+/// that neighbour isn't loaded.
+fn pair<T: Tile>(n: &Neighborhood<T>, idx: usize, dx: isize, dy: isize, tile: T, to_tile: T) -> Option<Change<T>> {
+    let (to, to_seen) = (n.resolve(dx, dy)?, n.get(dx, dy)?);
+    Some(Change::Pair { idx, seen: n.tile(), tile, to, to_seen, to_tile })
 }

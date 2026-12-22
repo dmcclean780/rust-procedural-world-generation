@@ -113,10 +113,10 @@ impl<T: Tile> World<T> {
                     changed.push(coord);
                 }
             }
-            Change::Swap { idx, seen, to, to_seen } => {
+            Change::Pair { idx, seen, tile, to, to_seen, to_tile } => {
                 if self.tile_at(coord, idx) == Some(seen) && self.tile_at(to.0, to.1) == Some(to_seen) {
-                    self.write(coord, idx, to_seen);
-                    self.write(to.0, to.1, seen);
+                    self.write(coord, idx, tile);
+                    self.write(to.0, to.1, to_tile);
                     changed.extend([coord, to.0]);
                 }
             }
@@ -430,12 +430,15 @@ mod tests {
     }
 
     /// Two distinguishable movers: `Faller` drops straight down, `Slider` drops down-left.
+    /// `Mixer` turns itself into `Mixed` and a Waiter or Slider on its left into a Faller.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     enum Mover {
         Empty,
         Faller,
         Slider,
         Waiter,
+        Mixer,
+        Mixed,
     }
 
     impl Tile for Mover {
@@ -457,6 +460,13 @@ mod tests {
                 Mover::Faller => &[|n, _| into_empty(n, 0)],
                 Mover::Slider => &[|n, _| into_empty(n, -1)],
                 Mover::Waiter => &[|_, _| Action::Wait],
+                Mover::Mixer => &[|n, _| match n.get(-1, 0) {
+                    Some(Mover::Waiter | Mover::Slider) => {
+                        Action::Pair { dx: -1, dy: 0, tile: Mover::Mixed, other: Mover::Faller }
+                    }
+                    _ => Action::None,
+                }],
+                Mover::Mixed => &[],
             }
         }
     }
@@ -470,6 +480,25 @@ mod tests {
         assert_eq!(w.tile(1, 2), Some(Mover::Faller));
         assert_eq!(w.tile(2, 1), Some(Mover::Slider), "slider must stay put, not swap the faller out");
         assert_eq!(w.tile(1, 1), Some(Mover::Empty));
+    }
+
+    #[test]
+    fn a_pair_action_sets_both_tiles() {
+        let mut w: World<Mover> = World::new(4, 4, 1, 1);
+        w.set_tile(1, 1, Mover::Waiter);
+        w.set_tile(2, 1, Mover::Mixer);
+        w.update();
+        assert_eq!((w.tile(1, 1), w.tile(2, 1)), (Some(Mover::Faller), Some(Mover::Mixed)));
+    }
+
+    #[test]
+    fn a_pair_action_whose_partner_moved_first_changes_neither_tile() {
+        let mut w: World<Mover> = World::new(4, 4, 1, 1);
+        w.set_tile(1, 1, Mover::Slider); // slides to (0, 2), committed before the mixer
+        w.set_tile(2, 1, Mover::Mixer);
+        w.update();
+        assert_eq!(w.tile(0, 2), Some(Mover::Slider));
+        assert_eq!((w.tile(1, 1), w.tile(2, 1)), (Some(Mover::Empty), Some(Mover::Mixer)));
     }
 
     #[test]
