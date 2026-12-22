@@ -15,27 +15,27 @@ pub struct Reaction<T> {
 /// Up, down, left, right: reactions need a shared side, not a corner.
 const SIDES: [(isize, isize); 4] = [(0, 1), (0, -1), (-1, 0), (1, 0)];
 
-/// React with the first side neighbour some recipe pairs this tile with. A missed roll
-/// waits, so the chunk stays awake while the partners still touch.
+/// Roll each side neighbour some recipe pairs this tile with, in turn; react with the first
+/// that hits. A miss on every one waits, so the chunk stays awake while partners still touch.
 pub fn react<T: Tile>(recipes: &[Reaction<T>], n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
     let me = n.tile();
-    let found = SIDES.iter().find_map(|&(dx, dy)| {
-        let other = n.get(dx, dy)?;
-        recipes
-            .iter()
-            .find(|r| r.a == me && r.b == other)
-            .map(|r| (dx, dy, r))
-    });
-    match found {
-        Some((dx, dy, r)) if rng.random_bool(r.chance) => Action::Pair {
-            dx,
-            dy,
-            tile: r.a_becomes,
-            other: r.b_becomes,
-        },
-        Some(_) => Action::Wait,
-        None => Action::None,
+    let mut touching = false;
+    for &(dx, dy) in &SIDES {
+        let Some(other) = n.get(dx, dy) else { continue };
+        let Some(r) = recipes.iter().find(|r| r.a == me && r.b == other) else {
+            continue;
+        };
+        touching = true;
+        if rng.random_bool(r.chance) {
+            return Action::Pair {
+                dx,
+                dy,
+                tile: r.a_becomes,
+                other: r.b_becomes,
+            };
+        }
     }
+    if touching { Action::Wait } else { Action::None }
 }
 
 #[cfg(test)]
@@ -102,6 +102,42 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn every_touching_partner_gets_its_own_roll() {
+        // B below is found first; C above must still react, not be starved by B's misses
+        let recipes = [
+            Reaction {
+                a: R::A,
+                b: R::B,
+                a_becomes: R::AOut,
+                b_becomes: R::BOut,
+                chance: 0.5,
+            },
+            Reaction {
+                a: R::A,
+                b: R::Empty,
+                a_becomes: R::AOut,
+                b_becomes: R::AOut,
+                chance: 0.5,
+            },
+        ];
+        let mut c = Chunk::new(3, 3, 0, 0);
+        c.tiles[4] = R::A;
+        c.tiles[7] = R::B; // (1, 2): below
+        let mut g: ChunkGrid<R> = [None; 9];
+        g[4] = Some(&c);
+        let n = Neighborhood::new(&g, 1, 1);
+        let upward = (0..64)
+            .filter(|&seed| {
+                matches!(
+                    react(&recipes, &n, &mut StdRng::seed_from_u64(seed)),
+                    Action::Pair { dy: -1, .. }
+                )
+            })
+            .count();
+        assert!(upward > 0, "the partner above never reacted");
     }
 
     #[test]
