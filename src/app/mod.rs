@@ -46,7 +46,7 @@ pub mod defaults {
     pub const VIEW_HEIGHT_PX: usize = 720;
     pub const SCALE: usize = 4;
     /// Chunks kept loaded beyond each edge of the view.
-    pub const BUFFER_CHUNKS: usize = 32;
+    pub const BUFFER_CHUNKS: usize = 4;
     pub const CHUNK_SIZE: usize = 32;
     /// The world starts as this many chunks in each direction.
     pub const INITIAL_CHUNKS: i32 = 32;
@@ -265,6 +265,14 @@ mod tests {
     fn lowest_speed_updates_every_hundredth_frame() {
         let due: Vec<u64> = (0..250).filter(|&f| update_due(1, f)).collect();
         assert_eq!(due, vec![0, 100, 200]);
+    }
+
+    #[test]
+    fn default_app_keeps_four_chunks_loaded_beyond_the_view() {
+        let mut app: App<Element> = App::default();
+        app.update_if_needed();
+        // view 320x180 tiles = chunks x 0..=9, y 0..=5; the world has no negative chunks
+        assert_eq!(app.world.loaded_bounds(), Some(((0, 0), (9 + 4, 5 + 4))));
     }
 
     #[test]
