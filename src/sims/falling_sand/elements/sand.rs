@@ -19,5 +19,5 @@ impl Material for Sand {
     const GRAVITY: i8 = 2;
     const MAX_SPEED: u8 = 96;
     const ELASTICITY: u8 = 100;
-    const FRICTION: u8 = 10;
+    const FRICTION: u8 = 30;
 }

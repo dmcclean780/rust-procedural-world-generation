@@ -32,7 +32,7 @@ pub fn fly<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
         v = fall.bounce(at, blocked, v, rng);
     }
     if fall.on_floor(at) {
-        v = fall.rest_on_floor(v);
+        v = fall.rest_on_floor(v, rng);
     }
     let moved = me.with_velocity(clamp(v, me.max_speed()));
     match n.get(at.0, at.1) {
@@ -144,8 +144,8 @@ impl<'a, 'n, T: Tile> Fall<'a, 'n, T> {
     }
 
     /// On a floor: it holds the tile up, and friction slows it sideways.
-    fn rest_on_floor(&self, (vx, vy): (i32, i32)) -> (i32, i32) {
-        let loss = (vx.abs() * self.me.friction() as i32 + 254) / u8::MAX as i32; // rounded up
+    fn rest_on_floor(&self, (vx, vy): (i32, i32), rng: &mut StdRng) -> (i32, i32) {
+        let loss = share(vx.abs(), self.me.friction() as i32, u8::MAX as i32, rng);
         let vy = if vy.signum() as isize == self.down {
             0
         } else {
@@ -171,9 +171,14 @@ fn accelerate<T: Tile>(me: T, free_ahead: f64) -> (i32, i32) {
 /// Whole tiles to move for velocity `v` this tick, rounding the fraction up at random in
 /// proportion, so no sub-tile position needs storing.
 fn tiles(v: i32, rng: &mut StdRng) -> isize {
-    let (whole, part) = (v.abs() / TILE, v.abs() % TILE);
-    let n = whole + i32::from(rng.random_range(0..TILE) < part);
-    (n * v.signum()) as isize
+    share(v, 1, TILE, rng) as isize
+}
+
+/// `v * num / den`, its fraction rounded up at random in proportion: exact on average.
+fn share(v: i32, num: i32, den: i32, rng: &mut StdRng) -> i32 {
+    let p = v.abs() * num;
+    let n = p / den + i32::from(rng.random_range(0..den) < p % den);
+    n * v.signum()
 }
 
 fn scale(v: i32, by: f64) -> i32 {
@@ -222,6 +227,8 @@ mod tests {
         Grain,
         /// Falls, keeps all its speed on impact, never slows sideways.
         Bouncy,
+        /// Like Grain but loses only a quarter of its sideways speed a tick on the floor.
+        Skid,
         /// Lighter than Grain but not airy: Grain sinks through it with resistance 100/160.
         Fluid,
         /// Rises through Empty.
@@ -250,7 +257,7 @@ mod tests {
                 K::Gas => 10,
                 K::Empty => 50,
                 K::Fluid => 100,
-                K::Grain | K::Bouncy => 160,
+                K::Grain | K::Bouncy | K::Skid => 160,
                 K::Wall => 255,
             }
         }
@@ -262,7 +269,7 @@ mod tests {
         }
         fn gravity(self) -> i8 {
             match self.kind {
-                K::Grain | K::Bouncy => 2,
+                K::Grain | K::Bouncy | K::Skid => 2,
                 K::Gas => -2,
                 _ => 0,
             }
@@ -270,7 +277,7 @@ mod tests {
         fn max_speed(self) -> u8 {
             match self.kind {
                 K::Grain => 64,
-                K::Bouncy => 127,
+                K::Bouncy | K::Skid => 127,
                 K::Gas => 32,
                 _ => 0,
             }
@@ -284,6 +291,7 @@ mod tests {
         fn friction(self) -> u8 {
             match self.kind {
                 K::Bouncy => 0,
+                K::Skid => 64,
                 _ => 255,
             }
         }
@@ -453,6 +461,21 @@ mod tests {
         ]);
         let (_, v) = moved_or_become(fly_at(&c, (3, 6), 0));
         assert_eq!(v, (0, 0));
+    }
+
+    #[test]
+    fn friction_takes_its_exact_share_on_average_even_at_low_speed() {
+        // 64/255 of 6 is 1.5 a tick: rounded at random, not always up to 2
+        let floor: Vec<_> = (2..=4).map(|x| ((x, 7), M::at_rest(K::Wall))).collect();
+        let mut cells = floor.clone();
+        cells.push(((3, 6), M::moving(K::Skid, (6, 0))));
+        let c = chunk(&cells);
+        let left: Vec<i8> = (0..400)
+            .map(|s| moved_or_become(fly_at(&c, (3, 6), s)).1.0)
+            .collect();
+        assert!(left.iter().all(|&vx| vx == 4 || vx == 5), "{left:?}");
+        let mean = left.iter().map(|&vx| vx as f64).sum::<f64>() / 400.0;
+        assert!((mean - 4.5).abs() < 0.1, "mean {mean}");
     }
 
     #[test]

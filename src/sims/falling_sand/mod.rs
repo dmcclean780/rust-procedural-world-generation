@@ -713,8 +713,8 @@ mod tests {
 
     /// Mean ticks-to-flat (seeds 0..8). Before density and the diagonal fallback: block
     /// 13.75, pour 105.875; with both: 13.75, 87.75. Momentum costs some (falling water
-    /// splashes and slides instead of flowing): block 15.625, pour 99.625, pinned here.
-    const BASELINE_BLOCK: f64 = 15.625;
+    /// splashes and slides instead of flowing): block 15.5, pour 91.375, pinned here.
+    const BASELINE_BLOCK: f64 = 15.5;
     const BASELINE_POUR: f64 = 105.875;
 
     #[test]
