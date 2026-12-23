@@ -3,7 +3,7 @@ use crate::{
     engine::Rule,
     sims::falling_sand::{
         Particle,
-        behaviours::{liquid, powder},
+        behaviours::{liquid, momentum, powder},
     },
 };
 
@@ -14,9 +14,12 @@ impl Material for Water {
     const RGBA: [u8; 4] = [40, 100, 220, 255];
     const DENSITY: u8 = 100;
     /// Falls and slides like a powder; spreads sideways only when it can't fall.
-    const RULES: &'static [Rule<Particle>] =
-        &[powder::fall_down, powder::fall_diagonal, liquid::flow];
+    const RULES: &'static [Rule<Particle>] = &[momentum::fly, powder::fall_diagonal, liquid::flow];
     const VISCOSITY: Option<u8> = Some(10);
     /// Slightly resists gas bubbling through.
     const PERMEABILITY: u8 = 220;
+    const GRAVITY: i8 = 2;
+    const MAX_SPEED: u8 = 96;
+    const ELASTICITY: u8 = 110;
+    const FRICTION: u8 = 20;
 }

@@ -46,6 +46,26 @@ pub trait Tile: Copy + Eq + Debug + Send + Sync + 'static {
     fn with_velocity(self, _v: (i8, i8)) -> Self {
         self
     }
+
+    /// Added to vy every tick, in 1/16 tile per tick; negative rises. Only momentum reads it.
+    fn gravity(self) -> i8 {
+        0
+    }
+
+    /// The most either velocity axis can reach, in 1/16 tile per tick.
+    fn max_speed(self) -> u8 {
+        0
+    }
+
+    /// Share of speed kept on impact, 0 (dead stop) to 255 (all of it).
+    fn elasticity(self) -> u8 {
+        0
+    }
+
+    /// Share of sideways speed lost each tick while resting on something, 0 to 255.
+    fn friction(self) -> u8 {
+        u8::MAX
+    }
 }
 
 /// A rule gets its tile's surroundings and a deterministic RNG for any random choice.

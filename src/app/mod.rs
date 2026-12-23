@@ -472,17 +472,14 @@ mod tests {
 
     #[test]
     fn running_app_advances_one_tick_per_sixtieth_of_a_second() {
-        let mut app = small_app();
-        app.world.set_tile(1, 0, Element::Sand);
-        let mut h = harness(app); // building the harness may already run a few frames
-        let grain_y = |h: &Harness<'static, App<Particle>>| {
-            (0..32)
-                .find(|&y| h.state().world.tile(1, y).map(|p| p.element) == Some(Element::Sand))
-                .unwrap()
-        };
-        let before = grain_y(&h);
+        let mut h = harness(small_app()); // building the harness may already run a few frames
+        let before = h.state().world.tick();
         h.run_steps(3);
-        assert_eq!(grain_y(&h) - before, 3, "one tile per 1/60 s step");
+        assert_eq!(
+            h.state().world.tick() - before,
+            3,
+            "one tick per 1/60 s step"
+        );
     }
 
     /// Press `button` at `from`, move to `to`, release.

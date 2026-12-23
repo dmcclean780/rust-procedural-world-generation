@@ -3,11 +3,6 @@ use rand::rngs::StdRng;
 use super::{lighter, random_sides, try_displace};
 use crate::engine::{Action, Tile, neighborhood::Neighborhood};
 
-/// Fall straight down into a lighter tile.
-pub fn fall_down<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
-    try_displace(n, 0, 1, rng)
-}
-
 /// Fall down-left or down-right into a lighter tile: a random side first, else the other.
 pub fn fall_diagonal<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
     let me = n.tile();
@@ -46,17 +41,11 @@ mod tests {
         }
     }
 
-    /// Chunk (0, 0) at the centre with grains at (1, 1) and (1, 3), the cells the tests
-    /// move, plus chunk (0, 1) below it when `with_below`.
-    fn chunks(with_below: bool) -> Vec<Chunk<T>> {
+    /// Chunk (0, 0) with a grain at (1, 1), the cell the tests move.
+    fn chunks() -> Vec<Chunk<T>> {
         let mut centre = Chunk::new(4, 4, 0, 0);
         centre.tiles[5] = T::Grain;
-        centre.tiles[13] = T::Grain;
-        let mut v = vec![centre];
-        if with_below {
-            v.push(Chunk::new(4, 4, 0, 1));
-        }
-        v
+        vec![centre]
     }
 
     fn grid(chunks: &[Chunk<T>]) -> ChunkGrid<'_, T> {
@@ -72,45 +61,8 @@ mod tests {
     }
 
     #[test]
-    fn fall_down_moves_into_empty_below() {
-        let c = chunks(false);
-        let g = grid(&c);
-        assert_eq!(
-            fall_down(&Neighborhood::new(&g, 1, 1), &mut rng(0)),
-            Action::Swap { dx: 0, dy: 1 }
-        );
-    }
-
-    #[test]
-    fn fall_down_is_blocked_by_anything_not_empty() {
-        let mut c = chunks(false);
-        c[0].tiles[9] = T::Wall; // (1, 2)
-        let g = grid(&c);
-        assert_eq!(
-            fall_down(&Neighborhood::new(&g, 1, 1), &mut rng(0)),
-            Action::None
-        );
-    }
-
-    #[test]
-    fn fall_down_crosses_into_loaded_chunk_but_not_unloaded() {
-        let loaded = chunks(true);
-        let g = grid(&loaded);
-        assert_eq!(
-            fall_down(&Neighborhood::new(&g, 1, 3), &mut rng(0)),
-            Action::Swap { dx: 0, dy: 1 }
-        );
-        let unloaded = chunks(false);
-        let g = grid(&unloaded);
-        assert_eq!(
-            fall_down(&Neighborhood::new(&g, 1, 3), &mut rng(0)),
-            Action::None
-        );
-    }
-
-    #[test]
     fn fall_diagonal_picks_both_sides_across_seeds() {
-        let c = chunks(false);
+        let c = chunks();
         let g = grid(&c);
         let n = Neighborhood::new(&g, 1, 1);
         let moves: Vec<_> = (0..32)
@@ -127,7 +79,7 @@ mod tests {
 
     #[test]
     fn fall_diagonal_takes_the_open_side_when_one_is_blocked() {
-        let mut c = chunks(false);
+        let mut c = chunks();
         c[0].tiles[8] = T::Wall; // (0, 2): down-left blocked
         let g = grid(&c);
         let n = Neighborhood::new(&g, 1, 1);
@@ -138,7 +90,7 @@ mod tests {
 
     #[test]
     fn fall_diagonal_blocked_on_both_sides_does_nothing() {
-        let mut c = chunks(false);
+        let mut c = chunks();
         c[0].tiles[8] = T::Wall; // (0, 2)
         c[0].tiles[10] = T::Grain; // (2, 2)
         let g = grid(&c);

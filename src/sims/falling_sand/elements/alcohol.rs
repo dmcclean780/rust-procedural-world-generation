@@ -3,7 +3,7 @@ use crate::{
     engine::Rule,
     sims::falling_sand::{
         Particle,
-        behaviours::{liquid, powder},
+        behaviours::{liquid, momentum, powder},
         reactions::react,
     },
 };
@@ -16,13 +16,13 @@ impl Material for Alcohol {
     /// The lightest liquid: floats on oil and water.
     const DENSITY: u8 = 70;
     /// Moves before it mixes, so it only reacts once it comes to rest (see `reactions`).
-    const RULES: &'static [Rule<Particle>] = &[
-        powder::fall_down,
-        powder::fall_diagonal,
-        liquid::flow,
-        react,
-    ];
+    const RULES: &'static [Rule<Particle>] =
+        &[momentum::fly, powder::fall_diagonal, liquid::flow, react];
     /// Runnier than water: spreads 7 tiles a tick.
     const VISCOSITY: Option<u8> = Some(8);
     const PERMEABILITY: u8 = 255;
+    const GRAVITY: i8 = 2;
+    const MAX_SPEED: u8 = 96;
+    const ELASTICITY: u8 = 110;
+    const FRICTION: u8 = 20;
 }

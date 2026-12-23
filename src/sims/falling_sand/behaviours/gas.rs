@@ -3,11 +3,6 @@ use rand::rngs::StdRng;
 use super::{may_rise, random_sides, spread_sideways, try_rise};
 use crate::engine::{Action, Tile, neighborhood::Neighborhood};
 
-/// Rise straight up into a heavier, permeable tile.
-pub fn rise_up<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
-    try_rise(n, 0, -1, rng)
-}
-
 /// Rise up-left or up-right into a heavier, permeable tile: a random side first, else the other.
 pub fn rise_diagonal<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
     let me = n.tile();
@@ -107,7 +102,8 @@ mod tests {
         let n = Neighborhood::new(&g, 1, 2);
         let moved = (0..1000)
             .filter(|&seed| {
-                rise_up(&n, &mut StdRng::seed_from_u64(seed)) == Action::Swap { dx: 0, dy: -1 }
+                try_rise(&n, 0, -1, &mut StdRng::seed_from_u64(seed))
+                    == Action::Swap { dx: 0, dy: -1 }
             })
             .count();
         moved as f64 / 1000.0
@@ -131,12 +127,12 @@ mod tests {
     #[test]
     fn a_missed_roll_waits_and_no_room_does_nothing() {
         let open = chunk(&[(1, 2, G::Heavy)]);
-        let mut seen = outcomes(&open, 1, 2, rise_up);
+        let mut seen = outcomes(&open, 1, 2, |n, r| try_rise(n, 0, -1, r));
         seen.sort_by_key(|a| *a == Action::Wait);
         assert_eq!(seen, vec![Action::Swap { dx: 0, dy: -1 }, Action::Wait]);
         let top = chunk(&[(1, 0, G::Heavy)]);
         assert_eq!(
-            outcomes(&top, 1, 0, rise_up),
+            outcomes(&top, 1, 0, |n, r| try_rise(n, 0, -1, r)),
             vec![Action::None],
             "unloaded above"
         );

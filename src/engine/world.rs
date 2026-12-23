@@ -94,6 +94,11 @@ impl<T: Tile> World<T> {
         }
     }
 
+    /// How many times `update` has run.
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+
     /// Independent of scheduling, so parallel updates stay reproducible.
     fn chunk_rng(&self, coord: ChunkCoord) -> StdRng {
         let mix = self.seed

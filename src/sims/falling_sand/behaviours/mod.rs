@@ -1,5 +1,6 @@
 pub mod gas;
 pub mod liquid;
+pub mod momentum;
 pub mod powder;
 pub mod reaction;
 
@@ -26,22 +27,51 @@ fn airy<T: Tile>(t: T) -> bool {
     t.density() <= T::EMPTY.density()
 }
 
-/// Swap into (dx, dy) if it is lighter, with chance (mover - target) / mover: certain into
-/// air or gas, slower the closer the two densities are (sand sinks slowly through water).
-fn try_displace<T: Tile>(n: &Neighborhood<T>, dx: isize, dy: isize, rng: &mut StdRng) -> Action<T> {
-    let (mover, target) = (n.tile(), n.get(dx, dy));
-    match target {
-        Some(t) if lighter(mover, target) => {
-            let certain = airy(t);
-            let (m, t) = (mover.density() as f64, t.density() as f64);
-            if certain || rng.random_bool((m - t) / m) {
-                Action::Swap { dx, dy }
-            } else {
-                Action::Wait // could move, didn't this time: try again next tick
-            }
-        }
-        _ => Action::None,
+/// How much `medium` resists `mover` moving into it: 0 is free, 1 is blocked (or unloaded).
+/// Sinkers pass freely through air and gas, and through a lighter fluid at (mover - medium) /
+/// mover; risers pass through a heavier, permeable tile at (medium - mover) / medium scaled
+/// by its permeability (steam seeps slowly through sand).
+fn resistance<T: Tile>(mover: T, medium: Option<T>, rising: bool) -> f64 {
+    let enterable = if rising {
+        may_rise(mover, medium)
+    } else {
+        lighter(mover, medium)
+    };
+    let Some(t) = medium.filter(|_| enterable) else {
+        return 1.0;
+    };
+    let (m, d) = (mover.density() as f64, t.density() as f64);
+    if rising {
+        1.0 - (d - m) / d * t.permeability() as f64 / u8::MAX as f64
+    } else if airy(t) {
+        0.0
+    } else {
+        d / m
     }
+}
+
+/// Swap into (dx, dy) with chance 1 - resistance: certain into air, slower the closer the
+/// densities are (sand sinks slowly through water). A lost roll waits, to try again next tick.
+fn try_move<T: Tile>(
+    n: &Neighborhood<T>,
+    dx: isize,
+    dy: isize,
+    rng: &mut StdRng,
+    rising: bool,
+) -> Action<T> {
+    let r = resistance(n.tile(), n.get(dx, dy), rising);
+    if r >= 1.0 {
+        Action::None
+    } else if rng.random_bool(1.0 - r) {
+        Action::Swap { dx, dy }
+    } else {
+        Action::Wait
+    }
+}
+
+/// Sink into (dx, dy) if it is lighter (see `resistance`).
+fn try_displace<T: Tile>(n: &Neighborhood<T>, dx: isize, dy: isize, rng: &mut StdRng) -> Action<T> {
+    try_move(n, dx, dy, rng, false)
 }
 
 /// Whether gas `mover` may move into `target`: loaded, heavier, and not sealed.
@@ -49,22 +79,9 @@ fn may_rise<T: Tile>(mover: T, target: Option<T>) -> bool {
     target.is_some_and(|t| t.density() > mover.density() && t.permeability() > 0)
 }
 
-/// The gas mirror of `try_displace`: swap into (dx, dy) if `may_rise` allows it, with chance
-/// (target - mover) / target scaled by the target's permeability (steam seeps slowly through sand).
+/// The gas mirror of `try_displace`: rise into (dx, dy) if `may_rise` allows it.
 fn try_rise<T: Tile>(n: &Neighborhood<T>, dx: isize, dy: isize, rng: &mut StdRng) -> Action<T> {
-    let (mover, target) = (n.tile(), n.get(dx, dy));
-    match target {
-        Some(t) if may_rise(mover, target) => {
-            let (m, d) = (mover.density() as f64, t.density() as f64);
-            let open = t.permeability() as f64 / u8::MAX as f64;
-            if rng.random_bool((d - m) / d * open) {
-                Action::Swap { dx, dy }
-            } else {
-                Action::Wait
-            }
-        }
-        _ => Action::None,
-    }
+    try_move(n, dx, dy, rng, true)
 }
 
 /// Spread of a fluid with viscosity 0; each point of viscosity spreads one tile less.

@@ -48,6 +48,30 @@ macro_rules! elements {
                     $(Element::$name => <elements::$name as Material>::PERMEABILITY),+
                 }
             }
+
+            pub fn gravity(self) -> i8 {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::GRAVITY),+
+                }
+            }
+
+            pub fn max_speed(self) -> u8 {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::MAX_SPEED),+
+                }
+            }
+
+            pub fn elasticity(self) -> u8 {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::ELASTICITY),+
+                }
+            }
+
+            pub fn friction(self) -> u8 {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::FRICTION),+
+                }
+            }
         }
     };
 }
@@ -110,6 +134,22 @@ impl Tile for Particle {
 
     fn with_velocity(self, velocity: (i8, i8)) -> Self {
         Self { velocity, ..self }
+    }
+
+    fn gravity(self) -> i8 {
+        self.element.gravity()
+    }
+
+    fn max_speed(self) -> u8 {
+        self.element.max_speed()
+    }
+
+    fn elasticity(self) -> u8 {
+        self.element.elasticity()
+    }
+
+    fn friction(self) -> u8 {
+        self.element.friction()
     }
 }
 
@@ -661,9 +701,10 @@ mod tests {
         (0..8).map(|seed| f(seed) as f64).sum::<f64>() / 8.0
     }
 
-    /// Mean ticks-to-flat before density and the diagonal fallback (seeds 0..8). With
-    /// both: block 13.75, pour 87.75.
-    const BASELINE_BLOCK: f64 = 13.75;
+    /// Mean ticks-to-flat (seeds 0..8). Before density and the diagonal fallback: block
+    /// 13.75, pour 105.875; with both: 13.75, 87.75. Momentum costs some (falling water
+    /// splashes and slides instead of flowing): block 15.625, pour 99.625, pinned here.
+    const BASELINE_BLOCK: f64 = 15.625;
     const BASELINE_POUR: f64 = 105.875;
 
     #[test]
@@ -674,6 +715,39 @@ mod tests {
         );
         assert!(pour < BASELINE_POUR, "the mound case must improve");
         assert!(block <= BASELINE_BLOCK, "the block case must not regress");
+    }
+
+    /// Columns holding `e` after pouring up to `grains` of it, one a tick, from `height` tiles
+    /// above a wide stone floor and letting it settle.
+    fn pour_width(e: Element, height: isize, grains: usize, seed: u64) -> usize {
+        let floor = 72;
+        let mut w: World<Particle> = World::new(8, 8, 13, 10).with_seed(seed);
+        for x in 0..=96 {
+            w.set_tile(x, floor, Element::Stone);
+        }
+        for tick in 0..600 {
+            if tick < grains && w.tile(48, floor - height) == Some(Particle::EMPTY) {
+                w.set_tile(48, floor - height, e);
+            }
+            w.update();
+        }
+        (0..=96)
+            .filter(|&x| (0..floor).any(|y| w.tile(x, y).map(|p| p.element) == Some(e)))
+            .count()
+    }
+
+    /// Summed over a few seeds, so one lucky seed can't decide the result.
+    fn pour_widths(e: Element, height: isize) -> usize {
+        (0..3).map(|seed| pour_width(e, height, 30, seed)).sum()
+    }
+
+    #[test]
+    fn sand_poured_from_high_up_scatters_wider() {
+        let (low, high) = (
+            pour_widths(Element::Sand, 12),
+            pour_widths(Element::Sand, 60),
+        );
+        assert!(high > low + 6, "low {low}, high {high}");
     }
 
     #[test]

@@ -24,6 +24,11 @@ impl<'a, T: Tile> Neighborhood<'a, T> {
         self.center().width
     }
 
+    /// Height of the centre chunk: the farthest vertical offset a rule can reach.
+    pub fn height(&self) -> usize {
+        self.center().height
+    }
+
     pub fn tile(&self) -> T {
         let c = self.center();
         c.tiles[self.y * c.width + self.x]

@@ -37,4 +37,9 @@ pub trait Material {
     const VISCOSITY: Option<u8> = None;
     /// How easily gas passes into it (see `Tile::permeability`); sealed by default.
     const PERMEABILITY: u8 = 0;
+    /// Momentum (see `Tile::gravity` and the rest); only elements with `momentum::fly` read these.
+    const GRAVITY: i8 = 0;
+    const MAX_SPEED: u8 = 0;
+    const ELASTICITY: u8 = 0;
+    const FRICTION: u8 = u8::MAX;
 }
