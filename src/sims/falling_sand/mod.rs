@@ -14,36 +14,36 @@ macro_rules! elements {
             $($name),+
         }
 
-        impl Element {
-            /// Every element with its brush label, in declaration order.
-            pub const ALL: &'static [(Element, &'static str)] =
-                &[$((Element::$name, <elements::$name as Material>::LABEL)),+];
+        /// Every element at rest with its brush label, in declaration order.
+        const PALETTE: &[(Particle, &str)] =
+            &[$((Particle::at_rest(Element::$name), <elements::$name as Material>::LABEL)),+];
 
-            fn material_rgba(self) -> [u8; 4] {
+        impl Element {
+            pub fn rgba(self) -> [u8; 4] {
                 match self {
                     $(Element::$name => <elements::$name as Material>::RGBA),+
                 }
             }
 
-            fn material_rules(self) -> &'static [Rule<Element>] {
+            pub fn rules(self) -> &'static [Rule<Particle>] {
                 match self {
                     $(Element::$name => <elements::$name as Material>::RULES),+
                 }
             }
 
-            fn material_density(self) -> u8 {
+            pub fn density(self) -> u8 {
                 match self {
                     $(Element::$name => <elements::$name as Material>::DENSITY),+
                 }
             }
 
-            fn material_viscosity(self) -> Option<u8> {
+            pub fn viscosity(self) -> Option<u8> {
                 match self {
                     $(Element::$name => <elements::$name as Material>::VISCOSITY),+
                 }
             }
 
-            fn material_permeability(self) -> u8 {
+            pub fn permeability(self) -> u8 {
                 match self {
                     $(Element::$name => <elements::$name as Material>::PERMEABILITY),+
                 }
@@ -56,29 +56,60 @@ elements!(
     Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen, Acid, WeakAcid
 );
 
-impl Tile for Element {
-    const EMPTY: Self = Element::Empty;
-    const PALETTE: &'static [(Self, &'static str)] = Element::ALL;
-    const DEFAULT_BRUSH: Self = Element::Sand;
+/// One falling-sand tile: what it is, and how fast it is moving.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Particle {
+    pub element: Element,
+    /// (vx, vy) in 1/16 tile per tick; see `Tile::velocity`.
+    pub velocity: (i8, i8),
+}
+
+impl Particle {
+    pub const fn at_rest(element: Element) -> Self {
+        Self {
+            element,
+            velocity: (0, 0),
+        }
+    }
+}
+
+impl From<Element> for Particle {
+    fn from(element: Element) -> Self {
+        Self::at_rest(element)
+    }
+}
+
+impl Tile for Particle {
+    const EMPTY: Self = Particle::at_rest(Element::Empty);
+    const PALETTE: &'static [(Self, &'static str)] = PALETTE;
+    const DEFAULT_BRUSH: Self = Particle::at_rest(Element::Sand);
 
     fn rgba(self) -> [u8; 4] {
-        self.material_rgba()
+        self.element.rgba()
     }
 
     fn rules(self) -> &'static [Rule<Self>] {
-        self.material_rules()
+        self.element.rules()
     }
 
     fn viscosity(self) -> Option<u8> {
-        self.material_viscosity()
+        self.element.viscosity()
     }
 
     fn density(self) -> u8 {
-        self.material_density()
+        self.element.density()
     }
 
     fn permeability(self) -> u8 {
-        self.material_permeability()
+        self.element.permeability()
+    }
+
+    fn velocity(self) -> (i8, i8) {
+        self.velocity
+    }
+
+    fn with_velocity(self, velocity: (i8, i8)) -> Self {
+        Self { velocity, ..self }
     }
 }
 
@@ -90,7 +121,7 @@ mod tests {
 
     #[test]
     fn palette_lists_every_element_once_in_order() {
-        let labels: Vec<_> = Element::PALETTE.iter().map(|&(_, label)| label).collect();
+        let labels: Vec<_> = Particle::PALETTE.iter().map(|&(_, label)| label).collect();
         assert_eq!(
             labels,
             [
@@ -107,7 +138,10 @@ mod tests {
                 "Weak Acid"
             ]
         );
-        let tiles: Vec<_> = Element::PALETTE.iter().map(|&(tile, _)| tile).collect();
+        let tiles: Vec<_> = Particle::PALETTE
+            .iter()
+            .map(|&(tile, _)| tile.element)
+            .collect();
         assert_eq!(
             tiles,
             [
@@ -183,8 +217,8 @@ mod tests {
 
     /// A 1-wide shaft at x = 3 closed by a stone lid at y = 3, floor at y = 10, holding
     /// `cells` as (y, element), after 300 ticks.
-    fn settle_in_closed_shaft(cells: &[(isize, Element)]) -> World<Element> {
-        let mut w: World<Element> = World::new(8, 8, 1, 2).with_seed(3);
+    fn settle_in_closed_shaft(cells: &[(isize, Element)]) -> World<Particle> {
+        let mut w: World<Particle> = World::new(8, 8, 1, 2).with_seed(3);
         for x in 0..8 {
             w.set_tile(x, 10, Element::Stone);
         }
@@ -202,8 +236,9 @@ mod tests {
         w
     }
 
-    fn column(w: &World<Element>, ys: std::ops::RangeInclusive<isize>) -> Vec<Element> {
-        ys.map(|y| w.tile(3, y).unwrap()).collect()
+    fn column(w: &World<Particle>, ys: std::ops::RangeInclusive<isize>) -> Vec<Element> {
+        ys.map(|y| w.tile(3, y).map(|p| p.element).unwrap())
+            .collect()
     }
 
     #[test]
@@ -242,7 +277,7 @@ mod tests {
 
     #[test]
     fn gases_are_conserved() {
-        let mut w: World<Element> = World::new(4, 4, 4, 4).with_seed(10);
+        let mut w: World<Particle> = World::new(4, 4, 4, 4).with_seed(10);
         let mut rng = StdRng::seed_from_u64(23);
         for y in 0..16 {
             for x in 0..16 {
@@ -257,7 +292,7 @@ mod tests {
                 w.set_tile(x, y, e);
             }
         }
-        let gases = |w: &World<Element>| (count(w, Element::Steam), count(w, Element::Hydrogen));
+        let gases = |w: &World<Particle>| (count(w, Element::Steam), count(w, Element::Hydrogen));
         let start = gases(&w);
         for _ in 0..200 {
             w.update();
@@ -267,7 +302,7 @@ mod tests {
 
     #[test]
     fn sand_sinks_through_water() {
-        let mut w: World<Element> = World::new(8, 8, 1, 2).with_seed(3);
+        let mut w: World<Particle> = World::new(8, 8, 1, 2).with_seed(3);
         for x in 0..8 {
             w.set_tile(x, 10, Element::Stone);
         }
@@ -282,16 +317,20 @@ mod tests {
         for _ in 0..100 {
             w.update();
         }
-        assert_eq!(w.tile(3, 9), Some(Element::Sand), "sand reached the bottom");
+        assert_eq!(
+            w.tile(3, 9).map(|p| p.element),
+            Some(Element::Sand),
+            "sand reached the bottom"
+        );
         assert!(
-            (3..9).all(|y| w.tile(3, y) == Some(Element::Water)),
+            (3..9).all(|y| w.tile(3, y).map(|p| p.element) == Some(Element::Water)),
             "water rose above it"
         );
     }
 
     /// One `light` tile at the bottom of a 1-wide shaft under 5 `heavy` ends on top.
     fn floats_up_through(light: Element, heavy: Element) {
-        let mut w: World<Element> = World::new(8, 8, 1, 2).with_seed(3);
+        let mut w: World<Particle> = World::new(8, 8, 1, 2).with_seed(3);
         for x in 0..8 {
             w.set_tile(x, 10, Element::Stone);
         }
@@ -306,9 +345,13 @@ mod tests {
         for _ in 0..100 {
             w.update();
         }
-        assert_eq!(w.tile(3, 4), Some(light), "{light:?} rose to the top");
+        assert_eq!(
+            w.tile(3, 4).map(|p| p.element),
+            Some(light),
+            "{light:?} rose to the top"
+        );
         assert!(
-            (5..10).all(|y| w.tile(3, y) == Some(heavy)),
+            (5..10).all(|y| w.tile(3, y).map(|p| p.element) == Some(heavy)),
             "{heavy:?} sank below it"
         );
     }
@@ -325,7 +368,7 @@ mod tests {
 
     #[test]
     fn alcohol_poured_on_water_mixes_into_spirit() {
-        let mut w: World<Element> = World::new(8, 8, 2, 2).with_seed(4);
+        let mut w: World<Particle> = World::new(8, 8, 2, 2).with_seed(4);
         for x in 0..=11 {
             w.set_tile(x, 10, Element::Stone); // floor
         }
@@ -356,7 +399,7 @@ mod tests {
 
     #[test]
     fn alcohol_and_water_mix_two_in_two_out() {
-        let mut w: World<Element> = World::new(4, 4, 4, 4).with_seed(9);
+        let mut w: World<Particle> = World::new(4, 4, 4, 4).with_seed(9);
         let mut rng = StdRng::seed_from_u64(22);
         for y in 0..12 {
             for x in 0..16 {
@@ -372,7 +415,7 @@ mod tests {
         for x in -4..20 {
             w.set_tile(x, 15, Element::Stone);
         }
-        let liquids = |w: &World<Element>| {
+        let liquids = |w: &World<Particle>| {
             let (a, wa, s) = (
                 count(w, Element::Alcohol),
                 count(w, Element::Water),
@@ -391,8 +434,8 @@ mod tests {
     /// A stone basin (floor y = 10..=12, walls x = 0 and 11) with each `(rows, liquid)`
     /// filling those rows of its interior x 1..=10. The world grows chunks on demand, so it
     /// needs real walls; the floor is thick so acid can't drain the basin by eating through.
-    fn basin(seed: u64, fill: &[(std::ops::RangeInclusive<isize>, Element)]) -> World<Element> {
-        let mut w: World<Element> = World::new(8, 8, 2, 2).with_seed(seed);
+    fn basin(seed: u64, fill: &[(std::ops::RangeInclusive<isize>, Element)]) -> World<Particle> {
+        let mut w: World<Particle> = World::new(8, 8, 2, 2).with_seed(seed);
         for x in 0..=11 {
             for y in 10..=12 {
                 w.set_tile(x, y, Element::Stone);
@@ -466,26 +509,54 @@ mod tests {
     }
 
     #[test]
+    fn reactions_ignore_velocity() {
+        use crate::engine::{
+            Action,
+            chunk::Chunk,
+            neighborhood::{ChunkGrid, Neighborhood},
+        };
+        let mut c = Chunk::<Particle>::new(3, 3, 0, 0);
+        c.tiles[4] = Particle {
+            element: Element::Acid,
+            velocity: (5, 40),
+        };
+        c.tiles[7] = Particle {
+            element: Element::Stone,
+            velocity: (0, -3),
+        }; // below
+        let mut g: ChunkGrid<Particle> = [None; 9];
+        g[4] = Some(&c);
+        let n = Neighborhood::new(&g, 1, 1);
+        let reacted = (0..400).any(|seed| {
+            matches!(
+                reactions::react(&n, &mut StdRng::seed_from_u64(seed)),
+                Action::Pair { dy: 1, .. }
+            )
+        });
+        assert!(reacted, "moving acid never ate the moving stone");
+    }
+
+    #[test]
     fn oil_spreads_less_than_water() {
         assert!(Element::Oil.viscosity() > Element::Water.viscosity());
     }
 
     #[test]
     fn empty_and_default_brush() {
-        assert_eq!(Element::EMPTY, Element::Empty);
-        assert_eq!(Element::DEFAULT_BRUSH, Element::Sand);
+        assert_eq!(Particle::EMPTY, Element::Empty.into());
+        assert_eq!(Particle::DEFAULT_BRUSH, Element::Sand.into());
     }
 
-    fn count(w: &World<Element>, e: Element) -> usize {
+    fn count(w: &World<Particle>, e: Element) -> usize {
         w.iter()
             .flat_map(|(_, c)| c.tiles.iter())
-            .filter(|&&t| t == e)
+            .filter(|t| t.element == e)
             .count()
     }
 
     #[test]
     fn water_levels_out_in_a_basin() {
-        let mut w: World<Element> = World::new(8, 8, 2, 2).with_seed(5);
+        let mut w: World<Particle> = World::new(8, 8, 2, 2).with_seed(5);
         for x in 0..=11 {
             w.set_tile(x, 10, Element::Stone); // floor
         }
@@ -503,20 +574,23 @@ mod tests {
         }
         assert_eq!(count(&w, Element::Water), 16);
         // 16 tiles over a 10-wide floor: the bottom row is full, 6 sit on top, none higher
-        assert!((1..=10).all(|x| w.tile(x, 9) == Some(Element::Water)));
+        assert!((1..=10).all(|x| w.tile(x, 9).map(|p| p.element) == Some(Element::Water)));
         assert_eq!(
             (1..=10)
-                .filter(|&x| w.tile(x, 8) == Some(Element::Water))
+                .filter(|&x| w.tile(x, 8).map(|p| p.element) == Some(Element::Water))
                 .count(),
             6
         );
-        assert!((1..=10).all(|x| (4..8).all(|y| w.tile(x, y) == Some(Element::Empty))));
+        assert!(
+            (1..=10)
+                .all(|x| (4..8).all(|y| w.tile(x, y).map(|p| p.element) == Some(Element::Empty)))
+        );
     }
 
     /// Ticks until a 4-wide, 8-tall block of water against the left wall of a 12-wide
     /// stone basin is flat: every column's water height within 1 tile of the others.
     fn ticks_to_flat(seed: u64) -> usize {
-        let mut w: World<Element> = World::new(8, 8, 2, 2).with_seed(seed);
+        let mut w: World<Particle> = World::new(8, 8, 2, 2).with_seed(seed);
         for x in 0..=13 {
             w.set_tile(x, 10, Element::Stone); // floor
         }
@@ -529,11 +603,11 @@ mod tests {
                 w.set_tile(x, y, Element::Water);
             }
         }
-        let heights = |w: &World<Element>| -> Vec<usize> {
+        let heights = |w: &World<Particle>| -> Vec<usize> {
             (1..=12)
                 .map(|x| {
                     (0..10)
-                        .filter(|&y| w.tile(x, y) == Some(Element::Water))
+                        .filter(|&y| w.tile(x, y).map(|p| p.element) == Some(Element::Water))
                         .count()
                 })
                 .collect()
@@ -551,7 +625,7 @@ mod tests {
     /// Ticks until water poured into the middle of a 24-wide basin, one tile per tick for
     /// 48 ticks (like a held brush), lies flat: column heights within 1 of each other.
     fn pour_ticks_to_flat(seed: u64) -> usize {
-        let mut w: World<Element> = World::new(8, 8, 4, 3).with_seed(seed);
+        let mut w: World<Particle> = World::new(8, 8, 4, 3).with_seed(seed);
         for x in 0..=25 {
             w.set_tile(x, 20, Element::Stone);
         }
@@ -559,11 +633,11 @@ mod tests {
             w.set_tile(0, y, Element::Stone); // interior is x 1..=24
             w.set_tile(25, y, Element::Stone);
         }
-        let heights = |w: &World<Element>| -> Vec<usize> {
+        let heights = |w: &World<Particle>| -> Vec<usize> {
             (1..=24)
                 .map(|x| {
                     (0..20)
-                        .filter(|&y| w.tile(x, y) == Some(Element::Water))
+                        .filter(|&y| w.tile(x, y).map(|p| p.element) == Some(Element::Water))
                         .count()
                 })
                 .collect()
@@ -604,7 +678,7 @@ mod tests {
 
     #[test]
     fn sand_and_water_are_conserved_together() {
-        let mut w: World<Element> = World::new(4, 4, 4, 4).with_seed(8);
+        let mut w: World<Particle> = World::new(4, 4, 4, 4).with_seed(8);
         let mut rng = StdRng::seed_from_u64(21);
         for y in 0..12 {
             for x in 0..16 {

@@ -1,5 +1,5 @@
 use super::Material;
-use crate::{engine::Rule, sims::falling_sand::Element};
+use crate::{engine::Rule, sims::falling_sand::Particle};
 
 pub struct Empty;
 
@@ -9,5 +9,5 @@ impl Material for Empty {
     /// Above the gases, so they rise through it.
     const DENSITY: u8 = 50;
     const PERMEABILITY: u8 = 255;
-    const RULES: &'static [Rule<Element>] = &[];
+    const RULES: &'static [Rule<Particle>] = &[];
 }

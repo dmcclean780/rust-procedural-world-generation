@@ -2,7 +2,7 @@ use super::Material;
 use crate::{
     engine::Rule,
     sims::falling_sand::{
-        Element,
+        Particle,
         behaviours::{liquid, powder},
         reactions::react,
     },
@@ -17,7 +17,7 @@ impl Material for Acid {
     /// Heavier than water, so it sinks under it.
     const DENSITY: u8 = 120;
     /// `react` last: a missed roll waits, which would freeze acid touching stone.
-    const RULES: &'static [Rule<Element>] = &[
+    const RULES: &'static [Rule<Particle>] = &[
         powder::fall_down,
         powder::fall_diagonal,
         liquid::flow,

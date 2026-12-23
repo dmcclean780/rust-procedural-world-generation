@@ -36,6 +36,16 @@ pub trait Tile: Copy + Eq + Debug + Send + Sync + 'static {
     fn permeability(self) -> u8 {
         if self == Self::EMPTY { u8::MAX } else { 0 }
     }
+
+    /// (vx, vy) in 1/16 tile per tick. Tiles without momentum are always at rest.
+    fn velocity(self) -> (i8, i8) {
+        (0, 0)
+    }
+
+    /// This tile moving at `v`; tiles without momentum ignore it.
+    fn with_velocity(self, _v: (i8, i8)) -> Self {
+        self
+    }
 }
 
 /// A rule gets its tile's surroundings and a deterministic RNG for any random choice.

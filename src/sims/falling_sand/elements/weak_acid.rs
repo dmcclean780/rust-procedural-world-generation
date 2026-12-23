@@ -2,7 +2,7 @@ use super::Material;
 use crate::{
     engine::Rule,
     sims::falling_sand::{
-        Element,
+        Particle,
         behaviours::{liquid, powder},
         reactions::react,
     },
@@ -17,7 +17,7 @@ impl Material for WeakAcid {
     /// Between water and acid.
     const DENSITY: u8 = 110;
     /// `react` last, as for acid.
-    const RULES: &'static [Rule<Element>] = &[
+    const RULES: &'static [Rule<Particle>] = &[
         powder::fall_down,
         powder::fall_diagonal,
         liquid::flow,

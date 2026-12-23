@@ -142,7 +142,7 @@ fn shade(rgba: [u8; 4], x: isize, y: isize) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sims::falling_sand::Element;
+    use crate::sims::falling_sand::{Element, Particle};
 
     /// The per-pixel renderer the app used before tile-resolution textures: the reference
     /// the new renderer must match exactly.
@@ -180,8 +180,8 @@ mod tests {
     }
 
     /// A world with a recognisable pattern across four chunks, including negative ones.
-    fn patterned_world() -> World<Element> {
-        let mut w: World<Element> = World::new(4, 4, 1, 1);
+    fn patterned_world() -> World<Particle> {
+        let mut w: World<Particle> = World::new(4, 4, 1, 1);
         for (cx, cy) in [(-1, -1), (0, -1), (-1, 0), (1, 0), (0, 1)] {
             w.get_or_create_chunk(cx, cy);
         }
@@ -193,7 +193,7 @@ mod tests {
         ];
         for y in -4..8 {
             for x in -4..8 {
-                w.set_tile(x, y, kinds[((x * 7 + y * 3).rem_euclid(4)) as usize]);
+                w.set_tile(x, y, kinds[(x * 7 + y * 3).rem_euclid(4) as usize]);
             }
         }
         w
@@ -218,7 +218,7 @@ mod tests {
 
     #[test]
     fn negative_offset_renders_each_tile_exactly_scale_pixels_wide() {
-        let mut world: World<Element> = World::new(4, 4, 1, 1);
+        let mut world: World<Particle> = World::new(4, 4, 1, 1);
         world.get_or_create_chunk(-1, 0);
         world.set_tile(-1, 0, Element::Stone);
         let mut viewport = Viewport::new(8, 4, 4, 0);

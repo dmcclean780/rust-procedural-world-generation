@@ -58,21 +58,21 @@ impl<'a, T: Tile> Neighborhood<'a, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sims::falling_sand::Element;
+    use crate::sims::falling_sand::{Element, Particle};
 
-    fn chunk(x: i32, y: i32) -> Chunk<Element> {
+    fn chunk(x: i32, y: i32) -> Chunk<Particle> {
         Chunk::new(4, 4, x, y)
     }
 
     /// Every chunk in the 3x3 block around (0, 0).
-    fn all_chunks() -> Vec<Chunk<Element>> {
+    fn all_chunks() -> Vec<Chunk<Particle>> {
         (-1..=1)
             .flat_map(|y| (-1..=1).map(move |x| chunk(x, y)))
             .collect()
     }
 
-    fn grid(chunks: &[Chunk<Element>]) -> ChunkGrid<'_, Element> {
-        let mut g: ChunkGrid<Element> = [None; 9];
+    fn grid(chunks: &[Chunk<Particle>]) -> ChunkGrid<'_, Particle> {
+        let mut g: ChunkGrid<Particle> = [None; 9];
         for c in chunks {
             g[((c.y + 1) * 3 + (c.x + 1)) as usize] = Some(c);
         }
@@ -111,19 +111,19 @@ mod tests {
     #[test]
     fn get_reads_tiles_in_centre_and_neighbours() {
         let mut chunks = all_chunks();
-        chunks[4].tiles[5] = Element::Sand; // centre (1, 1)
-        chunks[7].tiles[1] = Element::Stone; // chunk (0, 1), local (1, 0)
+        chunks[4].tiles[5] = Element::Sand.into(); // centre (1, 1)
+        chunks[7].tiles[1] = Element::Stone.into(); // chunk (0, 1), local (1, 0)
         let g = grid(&chunks);
         let n = Neighborhood::new(&g, 1, 1);
-        assert_eq!(n.tile(), Element::Sand);
-        assert_eq!(n.get(0, 0), Some(Element::Sand));
-        assert_eq!(n.get(0, 3), Some(Element::Stone));
-        assert_eq!(n.get(1, 0), Some(Element::Empty));
+        assert_eq!(n.tile().element, Element::Sand);
+        assert_eq!(n.get(0, 0).map(|p| p.element), Some(Element::Sand));
+        assert_eq!(n.get(0, 3).map(|p| p.element), Some(Element::Stone));
+        assert_eq!(n.get(1, 0).map(|p| p.element), Some(Element::Empty));
     }
 
     #[test]
     fn width_is_the_centre_chunk_width() {
-        let chunks = [Chunk::<Element>::new(6, 3, 0, 0)];
+        let chunks = [Chunk::<Particle>::new(6, 3, 0, 0)];
         let g = grid(&chunks);
         assert_eq!(Neighborhood::new(&g, 0, 0).width(), 6);
     }

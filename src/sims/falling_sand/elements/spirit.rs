@@ -2,7 +2,7 @@ use super::Material;
 use crate::{
     engine::Rule,
     sims::falling_sand::{
-        Element,
+        Particle,
         behaviours::{liquid, powder},
     },
 };
@@ -14,7 +14,7 @@ impl Material for Spirit {
     const LABEL: &'static str = "Spirit";
     const RGBA: [u8; 4] = [120, 170, 235, 255];
     const DENSITY: u8 = 85;
-    const RULES: &'static [Rule<Element>] =
+    const RULES: &'static [Rule<Particle>] =
         &[powder::fall_down, powder::fall_diagonal, liquid::flow];
     const VISCOSITY: Option<u8> = Some(9);
     const PERMEABILITY: u8 = 255;

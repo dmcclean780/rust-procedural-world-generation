@@ -7,17 +7,17 @@ use rand::{Rng, SeedableRng, rngs::StdRng};
 use rust_procedural_world_generation::{
     app::{defaults::*, viewport::Viewport},
     engine::world::World,
-    sims::falling_sand::Element,
+    sims::falling_sand::{Element, Particle},
 };
 
 const FRAMES: usize = 200;
 
-fn world() -> World<Element> {
+fn world() -> World<Particle> {
     World::new(CHUNK_SIZE, CHUNK_SIZE, INITIAL_CHUNKS, INITIAL_CHUNKS).with_seed(1)
 }
 
 /// The top half of the view, ~40% sand and ~40% water.
-fn heavy() -> World<Element> {
+fn heavy() -> World<Particle> {
     let mut w = world();
     let mut rng = StdRng::seed_from_u64(2);
     let (tiles_w, tiles_h) = (
@@ -42,7 +42,7 @@ struct Timings {
     render: Vec<Duration>,
 }
 
-fn run(mut w: World<Element>) -> Timings {
+fn run(mut w: World<Particle>) -> Timings {
     let view = Viewport::new(VIEW_WIDTH_PX, VIEW_HEIGHT_PX, SCALE, BUFFER_CHUNKS);
     let mut t = Timings {
         sim: Vec::new(),

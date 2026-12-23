@@ -184,9 +184,9 @@ impl<T: Tile> World<T> {
     }
 
     /// Set world tile (x, y) if its chunk is loaded, and wake that chunk.
-    pub fn set_tile(&mut self, x: isize, y: isize, tile: T) {
+    pub fn set_tile(&mut self, x: isize, y: isize, tile: impl Into<T>) {
         let (coord, idx) = self.locate(x, y);
-        if self.write(coord, idx, tile) {
+        if self.write(coord, idx, tile.into()) {
             self.wake_around(coord);
         }
     }
@@ -317,19 +317,19 @@ fn within(coord: ChunkCoord, (min, max): (ChunkCoord, ChunkCoord)) -> bool {
 mod tests {
     use super::*;
     use crate::engine::{Action, Rule, neighborhood::Neighborhood};
-    use crate::sims::falling_sand::Element;
+    use crate::sims::falling_sand::{Element, Particle};
     use rand::Rng;
 
-    fn world(chunk_size: usize, chunks: i32) -> World<Element> {
+    fn world(chunk_size: usize, chunks: i32) -> World<Particle> {
         World::new(chunk_size, chunk_size, chunks, chunks)
     }
 
-    fn set(w: &mut World<Element>, x: isize, y: isize, tile: Element) {
+    fn set(w: &mut World<Particle>, x: isize, y: isize, tile: Element) {
         w.set_tile(x, y, tile);
     }
 
-    fn get(w: &World<Element>, x: isize, y: isize) -> Element {
-        w.tile(x, y).expect("tile should be loaded")
+    fn get(w: &World<Particle>, x: isize, y: isize) -> Element {
+        w.tile(x, y).expect("tile should be loaded").element
     }
     #[test]
     fn sand_falls_one_tile_per_update() {
@@ -377,15 +377,15 @@ mod tests {
         let mut w = world(4, 1);
         w.get_or_create_chunk(-1, -1);
         set(&mut w, -1, -1, Element::Stone);
-        assert_eq!(w.get(&(-1, -1)).unwrap().tiles[15], Element::Stone);
-        assert_eq!(w.tile(-1, -1), Some(Element::Stone));
+        assert_eq!(w.get(&(-1, -1)).unwrap().tiles[15].element, Element::Stone);
+        assert_eq!(get(&w, -1, -1), Element::Stone);
         assert_eq!(w.tile(100, 0), None);
         set(&mut w, 100, 0, Element::Stone); // ignored: chunk not loaded
         assert_eq!(w.tile(100, 0), None);
     }
 
     /// A pile of sand dropped onto a stone peg, so many grains must choose a diagonal.
-    fn sand_pile(seed: u64) -> World<Element> {
+    fn sand_pile(seed: u64) -> World<Particle> {
         let mut w = world(8, 2).with_seed(seed);
         set(&mut w, 8, 12, Element::Stone);
         for x in 4..12 {
@@ -396,7 +396,7 @@ mod tests {
         w
     }
 
-    fn snapshot(w: &World<Element>) -> Vec<Option<Element>> {
+    fn snapshot(w: &World<Particle>) -> Vec<Option<Particle>> {
         (-8..24)
             .flat_map(|y| (-8..24).map(move |x| (x, y)))
             .map(|(x, y)| w.tile(x, y))
@@ -423,11 +423,11 @@ mod tests {
         assert_ne!(snapshot(&a), snapshot(&b));
     }
 
-    fn dirty_count(w: &World<Element>) -> usize {
+    fn dirty_count(w: &World<Particle>) -> usize {
         w.iter().filter(|(_, chunk)| chunk.is_dirty()).count()
     }
 
-    fn settle(w: &mut World<Element>) {
+    fn settle(w: &mut World<Particle>) {
         for _ in 0..20 {
             w.update();
         }
@@ -575,10 +575,10 @@ mod tests {
         for x in -4..20 {
             set(&mut w, x, 15, Element::Stone);
         }
-        let count = |w: &World<Element>| {
+        let count = |w: &World<Particle>| {
             w.iter()
                 .flat_map(|(_, c)| c.tiles.iter())
-                .filter(|&&t| t == Element::Sand)
+                .filter(|t| t.element == Element::Sand)
                 .count()
         };
         let before = count(&w);

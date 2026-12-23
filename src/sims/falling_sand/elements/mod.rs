@@ -22,7 +22,7 @@ pub use stone::Stone;
 pub use water::Water;
 pub use weak_acid::WeakAcid;
 
-use super::Element;
+use super::Particle;
 use crate::engine::Rule;
 
 /// What defines an element: its brush label, its colour, and the behaviours it follows.
@@ -30,7 +30,7 @@ pub trait Material {
     const LABEL: &'static str;
     const RGBA: [u8; 4];
     /// Tried in order each tick; the first that acts wins.
-    const RULES: &'static [Rule<Element>];
+    const RULES: &'static [Rule<Particle>];
     /// Heavier elements sink through lighter ones (see `Tile::density`); gases sit below Empty.
     const DENSITY: u8;
     /// Liquid thickness (see `Tile::viscosity`); None for anything that isn't a liquid.
