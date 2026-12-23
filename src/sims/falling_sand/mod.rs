@@ -83,7 +83,8 @@ macro_rules! elements {
 }
 
 elements!(
-    Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen, Acid, WeakAcid, Gravel, Snow
+    Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen, Acid, WeakAcid, Gravel, Snow,
+    Rubber
 );
 
 /// One falling-sand tile: what it is, and how fast it is moving.
@@ -187,7 +188,8 @@ mod tests {
                 "Acid",
                 "Weak Acid",
                 "Gravel",
-                "Snow"
+                "Snow",
+                "Rubber"
             ]
         );
         let tiles: Vec<_> = Particle::PALETTE
@@ -209,7 +211,8 @@ mod tests {
                 Element::Acid,
                 Element::WeakAcid,
                 Element::Gravel,
-                Element::Snow
+                Element::Snow,
+                Element::Rubber
             ]
         );
     }
@@ -249,6 +252,7 @@ mod tests {
             Element::Water,
             Element::WeakAcid,
             Element::Acid,
+            Element::Rubber,
             Element::Sand,
             Element::Gravel,
             Element::Stone,
@@ -258,7 +262,9 @@ mod tests {
         .collect();
         assert_eq!(
             d,
-            [10, 30, 50, 70, 80, 85, 90, 100, 110, 120, 160, 200, 255]
+            [
+                10, 30, 50, 70, 80, 85, 90, 100, 110, 120, 150, 160, 200, 255
+            ]
         );
     }
 
@@ -267,14 +273,16 @@ mod tests {
         use Element::*;
         let p: Vec<u8> = [
             Empty, Steam, Hydrogen, Alcohol, Spirit, Water, WeakAcid, Acid, Oil, Snow, Sand,
-            Gravel, Stone,
+            Gravel, Rubber, Stone,
         ]
         .iter()
         .map(|e| e.permeability())
         .collect();
         assert_eq!(
             p,
-            [255, 255, 255, 255, 255, 220, 220, 220, 150, 60, 40, 30, 0]
+            [
+                255, 255, 255, 255, 255, 220, 220, 220, 150, 60, 40, 30, 20, 0
+            ]
         );
     }
 
@@ -789,6 +797,41 @@ mod tests {
             pour_widths(Element::Snow, 12),
         );
         assert!(snow + 6 < sand, "sand {sand}, snow {snow}");
+    }
+
+    /// How many tiles above the floor one `e`, dropped from 50 tiles up, rises after it
+    /// first lands; and whether the world is at rest 300 ticks after the drop.
+    fn bounce_height(e: Element) -> (isize, bool) {
+        let floor = 72;
+        let mut w: World<Particle> = World::new(8, 8, 13, 10).with_seed(1);
+        for x in 0..=96 {
+            w.set_tile(x, floor, Element::Stone);
+        }
+        w.set_tile(48, floor - 50, e);
+        let height = |w: &World<Particle>| {
+            (0..floor)
+                .find(|&y| (0..=96).any(|x| w.tile(x, y).map(|p| p.element) == Some(e)))
+                .map_or(0, |y| floor - 1 - y)
+        };
+        let mut landed = false;
+        let mut highest = 0;
+        for _ in 0..300 {
+            w.update();
+            landed |= height(&w) == 0;
+            if landed {
+                highest = highest.max(height(&w));
+            }
+        }
+        (highest, w.iter().all(|(_, c)| !c.is_dirty()))
+    }
+
+    #[test]
+    fn rubber_bounces_back_up_after_landing() {
+        let ((sand, _), (rubber, settled)) =
+            (bounce_height(Element::Sand), bounce_height(Element::Rubber));
+        assert_eq!(sand, 0, "sand lands dead");
+        assert!(rubber >= 4, "rubber rose {rubber} tiles");
+        assert!(settled, "rubber comes to rest, so its chunks can sleep");
     }
 
     #[test]
