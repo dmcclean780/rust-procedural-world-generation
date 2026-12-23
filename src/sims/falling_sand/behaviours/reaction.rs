@@ -18,11 +18,11 @@ const SIDES: [(isize, isize); 4] = [(0, 1), (0, -1), (-1, 0), (1, 0)];
 /// Roll each side neighbour some recipe pairs this tile with, in turn; react with the first
 /// that hits. A miss on every one waits, so the chunk stays awake while partners still touch.
 pub fn react<T: Tile>(recipes: &[Reaction<T>], n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
-    // Recipes name tiles at rest; a moving tile reacts the same.
-    let me = n.tile().with_velocity((0, 0));
+    // Recipes name plain kinds (see `Tile::kind`): a moving or warm tile reacts the same.
+    let me = n.tile().kind();
     let mut touching = false;
     for &(dx, dy) in &SIDES {
-        let Some(other) = n.get(dx, dy).map(|t| t.with_velocity((0, 0))) else {
+        let Some(other) = n.get(dx, dy).map(T::kind) else {
             continue;
         };
         let Some(r) = recipes.iter().find(|r| r.a == me && r.b == other) else {

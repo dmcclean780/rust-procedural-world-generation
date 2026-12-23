@@ -86,6 +86,9 @@ impl<T: Tile> World<T> {
                 self.apply(coord, change, &mut changed);
             }
         }
+        if T::HAS_TEMPERATURE {
+            self.heat(&dirty_coords, &mut changed);
+        }
         // Wake once per changed chunk, not once per changed tile.
         changed.sort_unstable();
         changed.dedup();
@@ -97,6 +100,26 @@ impl<T: Tile> World<T> {
     /// How many times `update` has run.
     pub fn tick(&self) -> u64 {
         self.tick
+    }
+
+    /// One heat step on each chunk in `coords`, all read from the post-move state, then
+    /// written. This phase is the only writer, so no change can be stale.
+    fn heat(&mut self, coords: &[ChunkCoord], changed: &mut Vec<ChunkCoord>) {
+        let heated: Vec<(ChunkCoord, Vec<(usize, T)>)> = coords
+            .par_iter()
+            .filter_map(|&coord| {
+                let grid = self.grid(coord);
+                grid[4].map(|chunk| (coord, chunk.heat(&grid)))
+            })
+            .collect();
+        for (coord, tiles) in heated {
+            if !tiles.is_empty() {
+                changed.push(coord);
+            }
+            for (idx, tile) in tiles {
+                self.write(coord, idx, tile);
+            }
+        }
     }
 
     /// Independent of scheduling, so parallel updates stay reproducible.
@@ -561,6 +584,39 @@ mod tests {
             );
         }
         assert_eq!(w.tile(1, 1), Some(Mover::Waiter));
+    }
+
+    /// A tile with no rules whose heat step cools it by one each tick, down to 0.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct Warm(u8);
+
+    impl Tile for Warm {
+        const EMPTY: Self = Warm(0);
+        const PALETTE: &'static [(Self, &'static str)] = &[];
+        const DEFAULT_BRUSH: Self = Warm(0);
+        const HAS_TEMPERATURE: bool = true;
+        fn rgba(self) -> [u8; 4] {
+            [0; 4]
+        }
+        fn rules(self) -> &'static [Rule<Self>] {
+            &[]
+        }
+        fn heated(n: &Neighborhood<Self>) -> Self {
+            Warm(n.tile().0.saturating_sub(1))
+        }
+    }
+
+    #[test]
+    fn heat_keeps_a_chunk_awake_until_temperatures_stop_changing() {
+        let mut w: World<Warm> = World::new(4, 4, 1, 1);
+        w.set_tile(1, 1, Warm(3));
+        for left in [2, 1, 0] {
+            w.update();
+            assert_eq!(w.tile(1, 1), Some(Warm(left)));
+            assert!(w.get(&(0, 0)).unwrap().is_dirty(), "still cooling");
+        }
+        w.update();
+        assert_eq!(w.iter().filter(|(_, c)| c.is_dirty()).count(), 0);
     }
 
     #[test]

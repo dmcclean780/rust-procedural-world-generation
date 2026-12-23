@@ -71,6 +71,24 @@ pub trait Tile: Copy + Eq + Debug + Send + Sync + 'static {
     fn slide_chance(self) -> u8 {
         u8::MAX
     }
+
+    /// Whether tiles carry a temperature: the world runs a heat pass each tick only if so.
+    const HAS_TEMPERATURE: bool = false;
+
+    /// This tile after one heat step against its surroundings; unchanged by default.
+    fn heated(n: &Neighborhood<Self>) -> Self {
+        n.tile()
+    }
+
+    /// This tile set to temperature `t` in °C; tiles without temperature ignore it.
+    fn with_temperature(self, _t: i16) -> Self {
+        self
+    }
+
+    /// What recipes match on: the tile stripped of motion and anything else that varies.
+    fn kind(self) -> Self {
+        self.with_velocity((0, 0))
+    }
 }
 
 /// A rule gets its tile's surroundings and a deterministic RNG for any random choice.

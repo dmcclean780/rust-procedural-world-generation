@@ -87,6 +87,17 @@ impl<T: Tile> Chunk<T> {
         }
         ChunkUpdate { changes, waiting }
     }
+
+    /// Run one heat step on every tile against `grid`; returns the tiles that changed.
+    pub fn heat(&self, grid: &ChunkGrid<T>) -> Vec<(usize, T)> {
+        (0..self.tiles.len())
+            .filter_map(|idx| {
+                let n = Neighborhood::new(grid, idx % self.width, idx / self.width);
+                let tile = T::heated(&n);
+                (tile != self.tiles[idx]).then_some((idx, tile))
+            })
+            .collect()
+    }
 }
 
 /// The concrete change an action asks for at `idx`; None if it reaches an unloaded tile
