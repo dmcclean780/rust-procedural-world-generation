@@ -1,6 +1,7 @@
 mod acid_stone;
 mod acid_water;
 mod alcohol_water;
+mod fire_water;
 mod weak_acid_stone;
 
 use super::{
@@ -16,6 +17,7 @@ const REACTIONS: &[Reaction<Particle>] = &[
     acid_stone::ACID_STONE,
     acid_water::ACID_WATER,
     weak_acid_stone::WEAK_ACID_STONE,
+    fire_water::FIRE_WATER,
 ];
 
 /// The reaction rule for falling sand's elements (rules are plain fns, so the table is fixed here).

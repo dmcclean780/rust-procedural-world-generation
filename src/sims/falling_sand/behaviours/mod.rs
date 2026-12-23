@@ -8,6 +8,11 @@ use rand::{Rng, rngs::StdRng};
 
 use crate::engine::{Action, Tile, neighborhood::Neighborhood};
 
+/// Always wait: a last rule that keeps the chunk awake for a tile that must act again later.
+pub fn wait<T: Tile>(_: &Neighborhood<T>, _: &mut StdRng) -> Action<T> {
+    Action::Wait
+}
+
 /// Left and right in random order: try the first, fall back to the second.
 fn random_sides(rng: &mut StdRng) -> [isize; 2] {
     if rng.random_bool(0.5) {

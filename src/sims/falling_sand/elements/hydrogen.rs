@@ -2,7 +2,7 @@ use super::Material;
 use crate::{
     engine::Rule,
     sims::falling_sand::{
-        Particle,
+        Element, Particle,
         behaviours::{gas, momentum},
     },
 };
@@ -21,4 +21,5 @@ impl Material for Hydrogen {
     const GRAVITY: i8 = -2;
     const MAX_SPEED: u8 = 32;
     const ELASTICITY: u8 = 40;
+    const ABOVE: Option<(i16, Element)> = Some((500, Element::Fire));
 }

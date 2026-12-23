@@ -2,7 +2,7 @@ use super::Material;
 use crate::{
     engine::Rule,
     sims::falling_sand::{
-        Particle,
+        Element, Particle,
         behaviours::{liquid, momentum, powder},
     },
 };
@@ -23,4 +23,5 @@ impl Material for Oil {
     const MAX_SPEED: u8 = 80;
     const ELASTICITY: u8 = 60;
     const FRICTION: u8 = 60;
+    const ABOVE: Option<(i16, Element)> = Some((250, Element::Fire));
 }

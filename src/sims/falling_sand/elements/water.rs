@@ -24,4 +24,5 @@ impl Material for Water {
     const FRICTION: u8 = 20;
     const CONDUCTIVITY: u8 = 60;
     const ABOVE: Option<(i16, Element)> = Some((100, Element::Steam));
+    const BELOW: Option<(i16, Element)> = Some((0, Element::Ice));
 }

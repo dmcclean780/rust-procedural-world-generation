@@ -60,6 +60,10 @@ fn transition(me: Particle, t: i16) -> Particle {
 
 /// The element colour `rgba`, tinted red above 400°C and toward white-hot above 1200°C.
 pub fn glow(rgba: [u8; 4], temperature: i16) -> [u8; 4] {
+    // Nearly every tile is cool; this runs per tile per frame.
+    if temperature <= 400 {
+        return rgba;
+    }
     let t = temperature as i32;
     let red = mix(rgba, [255, 60, 0], (t - 400) * 255 / 800);
     mix(red, [255, 220, 150], (t - 1200) * 255 / 300)
@@ -138,6 +142,44 @@ mod tests {
         assert_eq!(alone(hot(Element::Steam, 90)).element, Element::Water);
         assert_eq!(alone(hot(Element::Snow, 5)).element, Element::Water);
         assert_eq!(alone(hot(Element::Water, 50)).element, Element::Water);
+    }
+
+    #[test]
+    fn fire_and_cryo_hold_their_temperature_whatever_touches_them() {
+        assert_eq!(Particle::at_rest(Element::Fire).temperature, 800);
+        assert_eq!(Particle::at_rest(Element::Cryo).temperature, -100);
+        for e in [Element::Fire, Element::Cryo] {
+            let t = Particle::at_rest(e);
+            assert_eq!(step_beside(t, hot(Element::Water, -50)), t, "{e:?}");
+            assert_eq!(step_beside(t, hot(Element::Lava, 1500)), t, "{e:?}");
+        }
+    }
+
+    #[test]
+    fn elements_melt_freeze_set_and_ignite_at_their_thresholds() {
+        for (element, t, into) in [
+            (Element::Water, -10, Element::Ice),
+            (Element::Ice, 5, Element::Water),
+            (Element::Stone, 1300, Element::Lava),
+            (Element::Lava, 900, Element::Stone),
+            (Element::Wood, 310, Element::Fire),
+            (Element::Oil, 260, Element::Fire),
+            (Element::Alcohol, 360, Element::Fire),
+            (Element::Spirit, 310, Element::Fire),
+            (Element::Hydrogen, 510, Element::Fire),
+        ] {
+            assert_eq!(alone(hot(element, t)).element, into, "{element:?} at {t}");
+        }
+        assert_eq!(
+            alone(hot(Element::Oil, 260)).temperature,
+            800,
+            "fire burns at its own heat"
+        );
+        assert_eq!(
+            alone(Particle::at_rest(Element::Lava)).element,
+            Element::Lava,
+            "rests molten"
+        );
     }
 
     #[test]

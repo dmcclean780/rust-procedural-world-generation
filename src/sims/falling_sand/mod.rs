@@ -116,7 +116,7 @@ macro_rules! elements {
 
 elements!(
     Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen, Acid, WeakAcid, Gravel, Snow,
-    Rubber, Mercury
+    Rubber, Mercury, Fire, Smoke, Lava, Ice, Wood, Cryo
 );
 
 /// One falling-sand tile: what it is, and how fast it is moving.
@@ -248,7 +248,13 @@ mod tests {
                 "Gravel",
                 "Snow",
                 "Rubber",
-                "Mercury"
+                "Mercury",
+                "Fire",
+                "Smoke",
+                "Lava",
+                "Ice",
+                "Wood",
+                "Cryo"
             ]
         );
         let tiles: Vec<_> = Particle::PALETTE
@@ -272,7 +278,13 @@ mod tests {
                 Element::Gravel,
                 Element::Snow,
                 Element::Rubber,
-                Element::Mercury
+                Element::Mercury,
+                Element::Fire,
+                Element::Smoke,
+                Element::Lava,
+                Element::Ice,
+                Element::Wood,
+                Element::Cryo
             ]
         );
     }
@@ -674,6 +686,118 @@ mod tests {
             )
         });
         assert!(reacted, "moving warm acid never ate the moving hot stone");
+    }
+
+    /// A stone box (floor y = 10, walls x = 0 and 11) with each row in `rows` filled across.
+    fn boxed(seed: u64, rows: &[(isize, Element)]) -> World<Particle> {
+        let mut w = basin(seed, &[]);
+        for &(y, e) in rows {
+            for x in 1..=10 {
+                w.set_tile(x, y, e);
+            }
+        }
+        w
+    }
+
+    fn run(w: &mut World<Particle>, ticks: usize) {
+        for _ in 0..ticks {
+            w.update();
+        }
+    }
+
+    #[test]
+    fn fire_trapped_under_wood_sets_it_alight() {
+        // the planks span wall to wall, so the flames below can't rise past them
+        let mut w = boxed(
+            1,
+            &[(4, Element::Wood), (5, Element::Wood), (6, Element::Fire)],
+        );
+        let wood = count(&w, Element::Wood);
+        run(&mut w, 300);
+        assert!(count(&w, Element::Wood) < wood, "no wood burned");
+    }
+
+    #[test]
+    fn fire_spreads_into_a_pool_of_oil() {
+        let mut w = boxed(
+            2,
+            &[(8, Element::Oil), (9, Element::Oil), (7, Element::Fire)],
+        );
+        let oil = count(&w, Element::Oil);
+        run(&mut w, 400);
+        assert!(
+            count(&w, Element::Oil) < oil / 2,
+            "fire did not spread through the oil"
+        );
+    }
+
+    #[test]
+    fn fire_burns_out_and_its_smoke_fades() {
+        let mut w = boxed(3, &[(9, Element::Fire)]);
+        run(&mut w, 100);
+        assert!(count(&w, Element::Smoke) > 0, "burning made no smoke");
+        run(&mut w, 3000);
+        assert_eq!(
+            (count(&w, Element::Fire), count(&w, Element::Smoke)),
+            (0, 0)
+        );
+    }
+
+    #[test]
+    fn water_douses_fire_into_smoke_and_steam() {
+        use crate::engine::{
+            Action,
+            chunk::Chunk,
+            neighborhood::{ChunkGrid, Neighborhood},
+        };
+        let mut c = Chunk::<Particle>::new(3, 3, 0, 0);
+        c.tiles[4] = Element::Fire.into();
+        c.tiles[7] = Element::Water.into(); // below
+        let mut g: ChunkGrid<Particle> = [None; 9];
+        g[4] = Some(&c);
+        let n = Neighborhood::new(&g, 1, 1);
+        let doused = (0..50).any(|seed| {
+            reactions::react(&n, &mut StdRng::seed_from_u64(seed))
+                == Action::Pair {
+                    dx: 0,
+                    dy: 1,
+                    tile: Element::Smoke.into(),
+                    other: Element::Steam.into(),
+                }
+        });
+        assert!(doused);
+    }
+
+    #[test]
+    fn water_beside_cryo_freezes_and_the_world_then_sleeps() {
+        let mut w = boxed(4, &[(9, Element::Water)]);
+        for y in 7..=9 {
+            w.set_tile(5, y, Element::Cryo);
+        }
+        run(&mut w, 400);
+        assert!(count(&w, Element::Ice) > 0, "no water froze");
+        assert_eq!(
+            w.iter().filter(|(_, c)| c.is_dirty()).count(),
+            0,
+            "heat around a permanent cold source must settle"
+        );
+    }
+
+    #[test]
+    fn hot_stone_melts_into_lava_that_sets_on_cold_stone() {
+        let mut w = boxed(5, &[]);
+        w.set_tile(
+            5,
+            5,
+            Particle {
+                temperature: 1400,
+                ..Element::Stone.into()
+            },
+        );
+        w.update();
+        assert_eq!(w.tile(5, 5).unwrap().element, Element::Lava);
+        run(&mut w, 600);
+        assert_eq!(count(&w, Element::Lava), 0, "lava never set");
     }
 
     #[test]

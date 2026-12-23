@@ -2,7 +2,7 @@ use super::Material;
 use crate::{
     engine::Rule,
     sims::falling_sand::{
-        Particle,
+        Element, Particle,
         behaviours::{liquid, momentum, powder},
     },
 };
@@ -21,4 +21,5 @@ impl Material for Spirit {
     const MAX_SPEED: u8 = 96;
     const ELASTICITY: u8 = 110;
     const FRICTION: u8 = 20;
+    const ABOVE: Option<(i16, Element)> = Some((300, Element::Fire));
 }

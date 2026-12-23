@@ -24,4 +24,6 @@ impl Material for Mercury {
     const MAX_SPEED: u8 = 127;
     const ELASTICITY: u8 = 180;
     const FRICTION: u8 = 10;
+    /// A metal: carries heat far better than anything else.
+    const CONDUCTIVITY: u8 = 200;
 }
