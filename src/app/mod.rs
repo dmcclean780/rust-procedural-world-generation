@@ -39,6 +39,15 @@ fn ticks_due(accumulated: f32, speed: u8) -> (u32, f32) {
     (ticks, (accumulated - ticks as f32 / rate).max(0.0))
 }
 
+/// What the brush does to the tiles under it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BrushMode {
+    /// Replace them with the brush tile.
+    Paint,
+    /// Set their temperature to `brush_temperature`, in place.
+    Temperature,
+}
+
 pub struct App<T: Tile> {
     viewport: Viewport,
     world: World<T>,
@@ -49,6 +58,9 @@ pub struct App<T: Tile> {
     frame_timer: FrameTimer,
     brush_size: usize,
     brush_element: T,
+    brush_mode: BrushMode,
+    /// °C the Temperature brush sets.
+    brush_temperature: i16,
     last_mouse_pos: Option<Pos2>,
 }
 
@@ -91,6 +103,8 @@ impl<T: Tile> App<T> {
             frame_timer: FrameTimer::new(),
             brush_size: 3,
             brush_element: T::DEFAULT_BRUSH,
+            brush_mode: BrushMode::Paint,
+            brush_temperature: 500,
             last_mouse_pos: None,
         }
     }
@@ -115,6 +129,9 @@ impl<T: Tile> App<T> {
             .show(ui, |ui| {
                 ui.heading("Brush Size");
                 ui.add(egui::Slider::new(&mut self.brush_size, 1..=21).text("Brush Size"));
+                if T::HAS_TEMPERATURE {
+                    self.brush_mode_selector(ui);
+                }
                 ui.horizontal(|ui| {
                     self.tile_kind_selector(ui);
                 });
@@ -137,6 +154,17 @@ impl<T: Tile> App<T> {
         let (ticks, left) = ticks_due(self.tick_accumulator + dt, self.simulation_speed);
         self.tick_accumulator = left;
         ticks
+    }
+
+    /// Paint or Temperature, and the Temperature brush's °C slider while it is chosen.
+    fn brush_mode_selector(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.radio_value(&mut self.brush_mode, BrushMode::Paint, "Paint");
+            ui.radio_value(&mut self.brush_mode, BrushMode::Temperature, "Temperature");
+        });
+        if self.brush_mode == BrushMode::Temperature {
+            ui.add(egui::Slider::new(&mut self.brush_temperature, -100..=1500).text("°C"));
+        }
     }
 
     fn tile_kind_selector(&mut self, ui: &mut egui::Ui) {
@@ -217,6 +245,17 @@ impl<T: Tile> App<T> {
             (self.viewport.offset_y - delta.y as isize).clamp(min_y, max_y.max(min_y));
     }
 
+    /// What the brush turns world tile (x, y) into; None where there is nothing to heat.
+    fn brushed(&self, x: isize, y: isize) -> Option<T> {
+        match self.brush_mode {
+            BrushMode::Paint => Some(self.brush_element),
+            BrushMode::Temperature => self
+                .world
+                .tile(x, y)
+                .map(|t| t.with_temperature(self.brush_temperature)),
+        }
+    }
+
     /// Stamp the brush along the line between two viewport-pixel positions.
     pub fn paint_line(&mut self, start: Pos2, end: Pos2, brush_size: usize) {
         let (start_tile_x, start_tile_y) = self
@@ -232,7 +271,9 @@ impl<T: Tile> App<T> {
         for (tx, ty) in line_points {
             for dy in -brush_radius..=brush_radius {
                 for dx in -brush_radius..=brush_radius {
-                    self.world.set_tile(tx + dx, ty + dy, self.brush_element);
+                    if let Some(tile) = self.brushed(tx + dx, ty + dy) {
+                        self.world.set_tile(tx + dx, ty + dy, tile);
+                    }
                 }
             }
         }
@@ -461,6 +502,52 @@ mod tests {
             (h.state().viewport.offset_x, h.state().viewport.offset_y),
             (0, 0)
         );
+    }
+
+    #[test]
+    fn temperature_brush_sets_the_temperature_of_tiles_in_place_but_not_of_air() {
+        let mut app = small_app();
+        app.world.set_tile(1, 1, Element::Stone);
+        app.brush_mode = BrushMode::Temperature;
+        app.brush_temperature = 700;
+        app.paint_line(Pos2::new(2.0, 2.0), Pos2::new(4.0, 2.0), 1); // tiles (1,1) -> (2,1)
+        assert_eq!(
+            app.world.tile(1, 1),
+            Some(Particle {
+                temperature: 700,
+                ..Element::Stone.into()
+            })
+        );
+        assert_eq!(app.world.tile(2, 1), Some(Particle::EMPTY));
+    }
+
+    #[test]
+    fn choosing_temperature_mode_shows_its_slider() {
+        let mut h = harness(small_app());
+        h.run_steps(1);
+        assert!(
+            h.query_all_by_label("°C").next().is_none(),
+            "paint mode has no slider"
+        );
+        h.get_by_label("Temperature").click();
+        h.run_steps(2);
+        assert_eq!(h.state().brush_mode, BrushMode::Temperature);
+        assert!(h.query_all_by_label("°C").next().is_some());
+    }
+
+    #[test]
+    fn game_of_life_offers_no_temperature_brush() {
+        use crate::sims::game_of_life::LifeTile;
+        let app: App<LifeTile> = App::new(Viewport::new(32, 16, 2, 1), World::new(8, 8, 2, 2));
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(800.0, 300.0))
+            .build_ui_state(|ui, app: &mut App<LifeTile>| app.show(ui), app);
+        h.run_steps(1);
+        assert!(
+            h.query_all_by_label("Brush Size").next().is_some(),
+            "the panel is drawn"
+        );
+        assert!(h.query_by_label("Temperature").is_none());
     }
 
     #[test]
