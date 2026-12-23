@@ -84,7 +84,7 @@ macro_rules! elements {
 
 elements!(
     Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen, Acid, WeakAcid, Gravel, Snow,
-    Rubber
+    Rubber, Mercury
 );
 
 /// One falling-sand tile: what it is, and how fast it is moving.
@@ -189,7 +189,8 @@ mod tests {
                 "Weak Acid",
                 "Gravel",
                 "Snow",
-                "Rubber"
+                "Rubber",
+                "Mercury"
             ]
         );
         let tiles: Vec<_> = Particle::PALETTE
@@ -212,7 +213,8 @@ mod tests {
                 Element::WeakAcid,
                 Element::Gravel,
                 Element::Snow,
-                Element::Rubber
+                Element::Rubber,
+                Element::Mercury
             ]
         );
     }
@@ -255,6 +257,7 @@ mod tests {
             Element::Rubber,
             Element::Sand,
             Element::Gravel,
+            Element::Mercury,
             Element::Stone,
         ]
         .iter()
@@ -263,7 +266,7 @@ mod tests {
         assert_eq!(
             d,
             [
-                10, 30, 50, 70, 80, 85, 90, 100, 110, 120, 150, 160, 200, 255
+                10, 30, 50, 70, 80, 85, 90, 100, 110, 120, 150, 160, 200, 240, 255
             ]
         );
     }
@@ -272,8 +275,8 @@ mod tests {
     fn gases_pass_freely_through_fluids_slowly_through_sand_and_never_through_stone() {
         use Element::*;
         let p: Vec<u8> = [
-            Empty, Steam, Hydrogen, Alcohol, Spirit, Water, WeakAcid, Acid, Oil, Snow, Sand,
-            Gravel, Rubber, Stone,
+            Empty, Steam, Hydrogen, Alcohol, Spirit, Water, WeakAcid, Acid, Mercury, Oil, Snow,
+            Sand, Gravel, Rubber, Stone,
         ]
         .iter()
         .map(|e| e.permeability())
@@ -281,7 +284,7 @@ mod tests {
         assert_eq!(
             p,
             [
-                255, 255, 255, 255, 255, 220, 220, 220, 150, 60, 40, 30, 20, 0
+                255, 255, 255, 255, 255, 220, 220, 220, 220, 150, 60, 40, 30, 20, 0
             ]
         );
     }
@@ -435,6 +438,12 @@ mod tests {
     #[test]
     fn alcohol_floats_up_through_oil() {
         floats_up_through(Element::Alcohol, Element::Oil);
+    }
+
+    #[test]
+    fn mercury_sinks_through_water_and_sand() {
+        floats_up_through(Element::Water, Element::Mercury);
+        floats_up_through(Element::Sand, Element::Mercury);
     }
 
     #[test]
@@ -832,6 +841,17 @@ mod tests {
         assert_eq!(sand, 0, "sand lands dead");
         assert!(rubber >= 4, "rubber rose {rubber} tiles");
         assert!(settled, "rubber comes to rest, so its chunks can sleep");
+    }
+
+    #[test]
+    fn a_falling_drop_of_mercury_splashes_up_where_water_does_not() {
+        // no rest check: a lone drop of any liquid flows about on a flat floor forever
+        let ((water, _), (mercury, _)) = (
+            bounce_height(Element::Water),
+            bounce_height(Element::Mercury),
+        );
+        assert_eq!(water, 0, "water lands without a splash");
+        assert!(mercury >= 2, "mercury splashed {mercury} tiles up");
     }
 
     #[test]
