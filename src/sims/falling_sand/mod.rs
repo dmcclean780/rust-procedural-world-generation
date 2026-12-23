@@ -83,7 +83,7 @@ macro_rules! elements {
 }
 
 elements!(
-    Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen, Acid, WeakAcid, Gravel
+    Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen, Acid, WeakAcid, Gravel, Snow
 );
 
 /// One falling-sand tile: what it is, and how fast it is moving.
@@ -186,7 +186,8 @@ mod tests {
                 "Hydrogen",
                 "Acid",
                 "Weak Acid",
-                "Gravel"
+                "Gravel",
+                "Snow"
             ]
         );
         let tiles: Vec<_> = Particle::PALETTE
@@ -207,7 +208,8 @@ mod tests {
                 Element::Hydrogen,
                 Element::Acid,
                 Element::WeakAcid,
-                Element::Gravel
+                Element::Gravel,
+                Element::Snow
             ]
         );
     }
@@ -243,6 +245,7 @@ mod tests {
             Element::Alcohol,
             Element::Oil,
             Element::Spirit,
+            Element::Snow,
             Element::Water,
             Element::WeakAcid,
             Element::Acid,
@@ -253,20 +256,26 @@ mod tests {
         .iter()
         .map(|e| e.density())
         .collect();
-        assert_eq!(d, [10, 30, 50, 70, 80, 85, 100, 110, 120, 160, 200, 255]);
+        assert_eq!(
+            d,
+            [10, 30, 50, 70, 80, 85, 90, 100, 110, 120, 160, 200, 255]
+        );
     }
 
     #[test]
     fn gases_pass_freely_through_fluids_slowly_through_sand_and_never_through_stone() {
         use Element::*;
         let p: Vec<u8> = [
-            Empty, Steam, Hydrogen, Alcohol, Spirit, Water, WeakAcid, Acid, Oil, Sand, Gravel,
-            Stone,
+            Empty, Steam, Hydrogen, Alcohol, Spirit, Water, WeakAcid, Acid, Oil, Snow, Sand,
+            Gravel, Stone,
         ]
         .iter()
         .map(|e| e.permeability())
         .collect();
-        assert_eq!(p, [255, 255, 255, 255, 255, 220, 220, 220, 150, 40, 30, 0]);
+        assert_eq!(
+            p,
+            [255, 255, 255, 255, 255, 220, 220, 220, 150, 60, 40, 30, 0]
+        );
     }
 
     /// A 1-wide shaft at x = 3 closed by a stone lid at y = 3, floor at y = 10, holding
@@ -771,6 +780,15 @@ mod tests {
             pour_widths(Element::Gravel, 60),
         );
         assert!(gravel > sand + 6, "sand {sand}, gravel {gravel}");
+    }
+
+    #[test]
+    fn snow_piles_steeper_than_sand() {
+        let (sand, snow) = (
+            pour_widths(Element::Sand, 12),
+            pour_widths(Element::Snow, 12),
+        );
+        assert!(snow + 6 < sand, "sand {sand}, snow {snow}");
     }
 
     #[test]
