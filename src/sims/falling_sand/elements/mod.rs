@@ -42,4 +42,6 @@ pub trait Material {
     const MAX_SPEED: u8 = 0;
     const ELASTICITY: u8 = 0;
     const FRICTION: u8 = u8::MAX;
+    /// Chance out of 255 of sliding off a slope (see `Tile::slide_chance`); always by default.
+    const SLIDE_CHANCE: u8 = u8::MAX;
 }

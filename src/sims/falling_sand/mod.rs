@@ -72,6 +72,12 @@ macro_rules! elements {
                     $(Element::$name => <elements::$name as Material>::FRICTION),+
                 }
             }
+
+            pub fn slide_chance(self) -> u8 {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::SLIDE_CHANCE),+
+                }
+            }
         }
     };
 }
@@ -150,6 +156,10 @@ impl Tile for Particle {
 
     fn friction(self) -> u8 {
         self.element.friction()
+    }
+
+    fn slide_chance(self) -> u8 {
+        self.element.slide_chance()
     }
 }
 

@@ -1,15 +1,17 @@
-use rand::rngs::StdRng;
+use rand::{Rng, rngs::StdRng};
 
 use super::{lighter, random_sides, try_displace};
 use crate::engine::{Action, Tile, neighborhood::Neighborhood};
 
 /// Fall down-left or down-right into a lighter tile: a random side first, else the other.
+/// Only `slide_chance` of the time; a missed roll waits, so steep piles still slump.
 pub fn fall_diagonal<T: Tile>(n: &Neighborhood<T>, rng: &mut StdRng) -> Action<T> {
     let me = n.tile();
     match random_sides(rng)
         .into_iter()
         .find(|&dx| lighter(me, n.get(dx, 1)))
     {
+        Some(_) if !rng.random_bool(me.slide_chance() as f64 / u8::MAX as f64) => Action::Wait,
         Some(dx) => try_displace(n, dx, 1, rng),
         None => Action::None,
     }
@@ -26,6 +28,8 @@ mod tests {
     enum T {
         Empty,
         Grain,
+        /// Slides off a slope one time in four.
+        Sticky,
         Wall,
     }
 
@@ -38,6 +42,12 @@ mod tests {
         }
         fn rules(self) -> &'static [Rule<Self>] {
             &[]
+        }
+        fn slide_chance(self) -> u8 {
+            match self {
+                T::Sticky => 64,
+                _ => u8::MAX,
+            }
         }
     }
 
@@ -96,5 +106,27 @@ mod tests {
         let g = grid(&c);
         let n = Neighborhood::new(&g, 1, 1);
         assert!((0..16).all(|seed| fall_diagonal(&n, &mut rng(seed)) == Action::None));
+    }
+
+    #[test]
+    fn fall_diagonal_slides_only_at_the_slide_chance_and_waits_otherwise() {
+        let mut c = chunks();
+        c[0].tiles[5] = T::Sticky;
+        let g = grid(&c);
+        let n = Neighborhood::new(&g, 1, 1);
+        let moves: Vec<_> = (0..1000)
+            .map(|seed| fall_diagonal(&n, &mut rng(seed)))
+            .collect();
+        let slid = moves
+            .iter()
+            .filter(|m| matches!(m, Action::Swap { .. }))
+            .count() as f64;
+        assert!((slid / 1000.0 - 0.25).abs() < 0.05, "slid {slid} of 1000");
+        assert!(
+            moves
+                .iter()
+                .all(|m| matches!(m, Action::Swap { .. } | Action::Wait)),
+            "a missed roll waits, to try again next tick"
+        );
     }
 }

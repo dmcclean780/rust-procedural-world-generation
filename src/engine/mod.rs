@@ -66,6 +66,11 @@ pub trait Tile: Copy + Eq + Debug + Send + Sync + 'static {
     fn friction(self) -> u8 {
         u8::MAX
     }
+
+    /// Chance out of 255 that a tile slides off a slope when it can; lower piles steeper.
+    fn slide_chance(self) -> u8 {
+        u8::MAX
+    }
 }
 
 /// A rule gets its tile's surroundings and a deterministic RNG for any random choice.
