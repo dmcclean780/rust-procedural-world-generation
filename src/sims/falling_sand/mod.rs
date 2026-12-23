@@ -83,7 +83,7 @@ macro_rules! elements {
 }
 
 elements!(
-    Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen, Acid, WeakAcid
+    Empty, Sand, Stone, Water, Oil, Alcohol, Spirit, Steam, Hydrogen, Acid, WeakAcid, Gravel
 );
 
 /// One falling-sand tile: what it is, and how fast it is moving.
@@ -185,7 +185,8 @@ mod tests {
                 "Steam",
                 "Hydrogen",
                 "Acid",
-                "Weak Acid"
+                "Weak Acid",
+                "Gravel"
             ]
         );
         let tiles: Vec<_> = Particle::PALETTE
@@ -205,7 +206,8 @@ mod tests {
                 Element::Steam,
                 Element::Hydrogen,
                 Element::Acid,
-                Element::WeakAcid
+                Element::WeakAcid,
+                Element::Gravel
             ]
         );
     }
@@ -245,24 +247,26 @@ mod tests {
             Element::WeakAcid,
             Element::Acid,
             Element::Sand,
+            Element::Gravel,
             Element::Stone,
         ]
         .iter()
         .map(|e| e.density())
         .collect();
-        assert_eq!(d, [10, 30, 50, 70, 80, 85, 100, 110, 120, 160, 255]);
+        assert_eq!(d, [10, 30, 50, 70, 80, 85, 100, 110, 120, 160, 200, 255]);
     }
 
     #[test]
     fn gases_pass_freely_through_fluids_slowly_through_sand_and_never_through_stone() {
         use Element::*;
         let p: Vec<u8> = [
-            Empty, Steam, Hydrogen, Alcohol, Spirit, Water, WeakAcid, Acid, Oil, Sand, Stone,
+            Empty, Steam, Hydrogen, Alcohol, Spirit, Water, WeakAcid, Acid, Oil, Sand, Gravel,
+            Stone,
         ]
         .iter()
         .map(|e| e.permeability())
         .collect();
-        assert_eq!(p, [255, 255, 255, 255, 255, 220, 220, 220, 150, 40, 0]);
+        assert_eq!(p, [255, 255, 255, 255, 255, 220, 220, 220, 150, 40, 30, 0]);
     }
 
     /// A 1-wide shaft at x = 3 closed by a stone lid at y = 3, floor at y = 10, holding
@@ -758,6 +762,15 @@ mod tests {
             pour_widths(Element::Sand, 60),
         );
         assert!(high > low + 6, "low {low}, high {high}");
+    }
+
+    #[test]
+    fn gravel_skids_farther_than_sand() {
+        let (sand, gravel) = (
+            pour_widths(Element::Sand, 60),
+            pour_widths(Element::Gravel, 60),
+        );
+        assert!(gravel > sand + 6, "sand {sand}, gravel {gravel}");
     }
 
     #[test]

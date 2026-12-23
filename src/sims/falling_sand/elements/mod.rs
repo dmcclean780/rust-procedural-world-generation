@@ -1,6 +1,7 @@
 mod acid;
 mod alcohol;
 mod empty;
+mod gravel;
 mod hydrogen;
 mod oil;
 mod sand;
@@ -13,6 +14,7 @@ mod weak_acid;
 pub use acid::Acid;
 pub use alcohol::Alcohol;
 pub use empty::Empty;
+pub use gravel::Gravel;
 pub use hydrogen::Hydrogen;
 pub use oil::Oil;
 pub use sand::Sand;
