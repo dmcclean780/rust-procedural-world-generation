@@ -10,4 +10,6 @@ impl Material for Empty {
     const DENSITY: u8 = 50;
     const PERMEABILITY: u8 = 255;
     const RULES: &'static [Rule<Particle>] = &[];
+    /// Insulates: heat leaks into air only slowly.
+    const CONDUCTIVITY: u8 = 2;
 }

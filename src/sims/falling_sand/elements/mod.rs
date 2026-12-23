@@ -30,7 +30,7 @@ pub use stone::Stone;
 pub use water::Water;
 pub use weak_acid::WeakAcid;
 
-use super::Particle;
+use super::{Element, Particle, heat::AMBIENT};
 use crate::engine::Rule;
 
 /// What defines an element: its brush label, its colour, and the behaviours it follows.
@@ -52,4 +52,14 @@ pub trait Material {
     const FRICTION: u8 = u8::MAX;
     /// Chance out of 255 of sliding off a slope (see `Tile::slide_chance`); always by default.
     const SLIDE_CHANCE: u8 = u8::MAX;
+    /// °C when painted, and what a tile drifts back to; a FIXED element always holds it.
+    const TEMPERATURE: i16 = AMBIENT;
+    /// How readily heat passes in and out, 0 (insulator) to 255; a pair uses the lower of the two.
+    const CONDUCTIVITY: u8 = 40;
+    /// Hotter than this (°C) it becomes that element: melting, boiling, igniting.
+    const ABOVE: Option<(i16, Element)> = None;
+    /// Colder than this (°C) it becomes that element: freezing, condensing, setting.
+    const BELOW: Option<(i16, Element)> = None;
+    /// Always at TEMPERATURE: a heat source or sink the heat pass never changes.
+    const FIXED: bool = false;
 }

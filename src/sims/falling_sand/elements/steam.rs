@@ -2,7 +2,7 @@ use super::Material;
 use crate::{
     engine::Rule,
     sims::falling_sand::{
-        Particle,
+        Element, Particle,
         behaviours::{gas, momentum},
     },
 };
@@ -21,4 +21,9 @@ impl Material for Steam {
     const GRAVITY: i8 = -1;
     const MAX_SPEED: u8 = 24;
     const ELASTICITY: u8 = 40;
+    /// Rests above boiling, so it stays steam until something cold condenses it.
+    const TEMPERATURE: i16 = 110;
+    /// Low enough that room-temperature surroundings never condense it; ice and cryo do.
+    const CONDUCTIVITY: u8 = 10;
+    const BELOW: Option<(i16, Element)> = Some((100, Element::Water));
 }

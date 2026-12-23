@@ -2,7 +2,7 @@ use super::Material;
 use crate::{
     engine::Rule,
     sims::falling_sand::{
-        Particle,
+        Element, Particle,
         behaviours::{momentum, powder},
     },
 };
@@ -26,4 +26,8 @@ impl Material for Snow {
     const FRICTION: u8 = u8::MAX;
     /// Slides off a slope one time in six: steep piles that still slump.
     const SLIDE_CHANCE: u8 = 40;
+    const TEMPERATURE: i16 = -5;
+    /// Fluffy: insulates.
+    const CONDUCTIVITY: u8 = 15;
+    const ABOVE: Option<(i16, Element)> = Some((0, Element::Water));
 }

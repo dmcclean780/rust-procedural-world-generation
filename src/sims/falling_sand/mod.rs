@@ -1,8 +1,9 @@
 mod behaviours;
 mod elements;
+mod heat;
 mod reactions;
 
-use crate::engine::{Rule, Tile};
+use crate::engine::{Rule, Tile, neighborhood::Neighborhood};
 use elements::Material;
 
 /// Declares the `Element` enum from a list of element names. Each name must match a
@@ -78,6 +79,37 @@ macro_rules! elements {
                     $(Element::$name => <elements::$name as Material>::SLIDE_CHANCE),+
                 }
             }
+
+            /// Const so `Particle::at_rest` can build palette and recipe constants.
+            pub const fn temperature(self) -> i16 {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::TEMPERATURE),+
+                }
+            }
+
+            pub fn conductivity(self) -> u8 {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::CONDUCTIVITY),+
+                }
+            }
+
+            pub fn above(self) -> Option<(i16, Element)> {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::ABOVE),+
+                }
+            }
+
+            pub fn below(self) -> Option<(i16, Element)> {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::BELOW),+
+                }
+            }
+
+            pub fn fixed(self) -> bool {
+                match self {
+                    $(Element::$name => <elements::$name as Material>::FIXED),+
+                }
+            }
         }
     };
 }
@@ -93,13 +125,17 @@ pub struct Particle {
     pub element: Element,
     /// (vx, vy) in 1/16 tile per tick; see `Tile::velocity`.
     pub velocity: (i8, i8),
+    /// °C; travels with the particle. Empty is always at `heat::AMBIENT`.
+    pub temperature: i16,
 }
 
 impl Particle {
+    /// Still, and at its element's own temperature.
     pub const fn at_rest(element: Element) -> Self {
         Self {
             element,
             velocity: (0, 0),
+            temperature: element.temperature(),
         }
     }
 }
@@ -116,7 +152,7 @@ impl Tile for Particle {
     const DEFAULT_BRUSH: Self = Particle::at_rest(Element::Sand);
 
     fn rgba(self) -> [u8; 4] {
-        self.element.rgba()
+        heat::glow(self.element.rgba(), self.temperature)
     }
 
     fn rules(self) -> &'static [Rule<Self>] {
@@ -161,6 +197,28 @@ impl Tile for Particle {
 
     fn slide_chance(self) -> u8 {
         self.element.slide_chance()
+    }
+
+    const HAS_TEMPERATURE: bool = true;
+
+    fn heated(n: &Neighborhood<Self>) -> Self {
+        heat::step(n)
+    }
+
+    /// Air and fixed elements keep their own temperature.
+    fn with_temperature(self, temperature: i16) -> Self {
+        if self.element == Element::Empty || self.element.fixed() {
+            self
+        } else {
+            Self {
+                temperature,
+                ..self
+            }
+        }
+    }
+
+    fn kind(self) -> Self {
+        Self::at_rest(self.element)
     }
 }
 
@@ -589,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn reactions_ignore_velocity() {
+    fn reactions_ignore_velocity_and_temperature() {
         use crate::engine::{
             Action,
             chunk::Chunk,
@@ -599,10 +657,12 @@ mod tests {
         c.tiles[4] = Particle {
             element: Element::Acid,
             velocity: (5, 40),
+            temperature: 60,
         };
         c.tiles[7] = Particle {
             element: Element::Stone,
             velocity: (0, -3),
+            temperature: 300,
         }; // below
         let mut g: ChunkGrid<Particle> = [None; 9];
         g[4] = Some(&c);
@@ -613,7 +673,7 @@ mod tests {
                 Action::Pair { dy: 1, .. }
             )
         });
-        assert!(reacted, "moving acid never ate the moving stone");
+        assert!(reacted, "moving warm acid never ate the moving hot stone");
     }
 
     #[test]
