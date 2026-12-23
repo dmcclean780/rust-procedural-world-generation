@@ -111,7 +111,7 @@ impl<T: Tile> App<T> {
 
         // Side panels must be added before the central panel, which takes the remaining space.
         egui::Panel::right("right_panel")
-            .exact_size(200.0)
+            .exact_size(300.0)
             .show(ui, |ui| {
                 ui.heading("Brush Size");
                 ui.add(egui::Slider::new(&mut self.brush_size, 1..=21).text("Brush Size"));
@@ -140,8 +140,12 @@ impl<T: Tile> App<T> {
     }
 
     fn tile_kind_selector(&mut self, ui: &mut egui::Ui) {
+        let selected = T::PALETTE
+            .iter()
+            .find(|&&(tile, _)| tile == self.brush_element)
+            .map_or("", |&(_, label)| label);
         ComboBox::from_label("Tile Type")
-            .selected_text(format!("{:?}", self.brush_element))
+            .selected_text(selected)
             .show_ui(ui, |ui| {
                 for &(tile, label) in T::PALETTE {
                     ui.selectable_value(&mut self.brush_element, tile, label);
@@ -457,6 +461,14 @@ mod tests {
             (h.state().viewport.offset_x, h.state().viewport.offset_y),
             (0, 0)
         );
+    }
+
+    #[test]
+    fn brush_menu_shows_the_selected_tile_by_its_label() {
+        let mut h = harness(small_app());
+        h.run_steps(1);
+        // the label, not the tile's debug dump ("Particle { element: Sand, .. }")
+        assert!(h.query_by_value("Sand").is_some(), "shows the brush label");
     }
 
     #[test]
