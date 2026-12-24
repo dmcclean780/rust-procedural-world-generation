@@ -351,19 +351,27 @@ fn hover_text<T: Tile>(tile: T) -> String {
     }
 }
 
-/// `text` in a small box pinned to the bottom-right corner of the view at `rect`.
+/// `text` in a small see-through debug box tucked into the bottom-right corner of the view
+/// at `rect`, so it hides as few tiles as possible.
 fn hover_readout(ui: &mut egui::Ui, rect: egui::Rect, text: String) {
     // A child of the view's own layer, sensing hover only: a separate Area would take
     // presses, blocking painting under the readout.
     let layout = egui::Layout::bottom_up(egui::Align::Max);
     let mut corner = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(rect.shrink(8.0))
+            .max_rect(rect.shrink(2.0))
             .layout(layout),
     );
-    egui::Frame::popup(corner.style()).show(&mut corner, |ui| {
-        ui.add(egui::Label::new(text).selectable(false))
-    });
+    let text = egui::RichText::new(text)
+        .small()
+        .color(egui::Color32::WHITE);
+    egui::Frame::new()
+        .fill(egui::Color32::from_black_alpha(120))
+        .inner_margin(egui::Margin::symmetric(3, 1))
+        .corner_radius(2)
+        .show(&mut corner, |ui| {
+            ui.add(egui::Label::new(text).selectable(false))
+        });
 }
 
 #[cfg(test)]
