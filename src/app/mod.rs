@@ -168,12 +168,8 @@ impl<T: Tile> App<T> {
     }
 
     fn tile_kind_selector(&mut self, ui: &mut egui::Ui) {
-        let selected = T::PALETTE
-            .iter()
-            .find(|&&(tile, _)| tile == self.brush_element)
-            .map_or("", |&(_, label)| label);
         ComboBox::from_label("Tile Type")
-            .selected_text(selected)
+            .selected_text(label(self.brush_element))
             .show_ui(ui, |ui| {
                 for &(tile, label) in T::PALETTE {
                     ui.selectable_value(&mut self.brush_element, tile, label);
@@ -320,7 +316,54 @@ impl<T: Tile> App<T> {
         }
 
         self.viewport.paint(ui, rect);
+
+        // Not `response.hover_pos()`: the readout overlaps the view and would steal its hover.
+        let pointer = ui
+            .input(|i| i.pointer.hover_pos())
+            .filter(|&p| rect.contains(p));
+        if let Some(tile) = pointer.and_then(|p| self.tile_under(p - rect.min)) {
+            hover_readout(ui, rect, hover_text(tile));
+        }
     }
+
+    /// The loaded tile under a viewport-pixel offset, if any.
+    fn tile_under(&self, pixel: Vec2) -> Option<T> {
+        let (x, y) = self
+            .viewport
+            .screen_to_tile(pixel.x.floor() as isize, pixel.y.floor() as isize);
+        self.world.tile(x, y)
+    }
+}
+
+/// The palette label for `tile`'s kind, or "" if the palette doesn't list it.
+fn label<T: Tile>(tile: T) -> &'static str {
+    T::PALETTE
+        .iter()
+        .find(|&&(t, _)| t == tile.kind())
+        .map_or("", |&(_, label)| label)
+}
+
+/// What the hover readout says about `tile`: its label, and its temperature if it has one.
+fn hover_text<T: Tile>(tile: T) -> String {
+    match tile.temperature() {
+        Some(t) => format!("{} · {t}°C", label(tile)),
+        None => label(tile).to_owned(),
+    }
+}
+
+/// `text` in a small box pinned to the bottom-right corner of the view at `rect`.
+fn hover_readout(ui: &mut egui::Ui, rect: egui::Rect, text: String) {
+    // A child of the view's own layer, sensing hover only: a separate Area would take
+    // presses, blocking painting under the readout.
+    let layout = egui::Layout::bottom_up(egui::Align::Max);
+    let mut corner = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink(8.0))
+            .layout(layout),
+    );
+    egui::Frame::popup(corner.style()).show(&mut corner, |ui| {
+        ui.add(egui::Label::new(text).selectable(false))
+    });
 }
 
 #[cfg(test)]
@@ -609,6 +652,55 @@ mod tests {
 
     fn viewport_origin(h: &Harness<'static, App<Particle>>) -> Pos2 {
         h.get_by_label("World view").rect().min
+    }
+
+    #[test]
+    fn hovering_the_view_shows_the_tile_and_its_temperature() {
+        let mut app = small_app();
+        app.simulation_running = false;
+        app.world.set_tile(
+            3,
+            2,
+            Particle {
+                temperature: 640,
+                ..Element::Stone.into()
+            },
+        );
+        let mut h = harness(app);
+        h.run_steps(1);
+        let origin = viewport_origin(&h);
+        h.event(egui::Event::PointerMoved(origin + Vec2::new(7.0, 5.0))); // tile (3, 2)
+        h.run_steps(1);
+        assert!(h.query_by_label("Stone · 640°C").is_some());
+        h.event(egui::Event::PointerMoved(origin + Vec2::new(1.0, 1.0))); // tile (0, 0)
+        h.run_steps(1);
+        assert!(
+            h.query_by_label("Empty · 20°C").is_some(),
+            "even under the readout"
+        );
+        drag(
+            &mut h,
+            egui::PointerButton::Primary,
+            origin + Vec2::new(1.0, 1.0),
+            origin + Vec2::new(1.0, 1.0),
+        );
+        assert_eq!(
+            h.state().world.tile(0, 0).map(|p| p.element),
+            Some(Element::Sand),
+            "the readout must not block painting under it"
+        );
+        h.event(egui::Event::PointerGone);
+        h.run_steps(1);
+        assert!(
+            h.query_by_label("Sand · 20°C").is_none(),
+            "hidden off the view"
+        );
+    }
+
+    #[test]
+    fn tiles_without_temperature_are_described_by_label_alone() {
+        use crate::sims::game_of_life::LifeTile;
+        assert_eq!(hover_text(LifeTile::Alive), "Alive");
     }
 
     #[test]

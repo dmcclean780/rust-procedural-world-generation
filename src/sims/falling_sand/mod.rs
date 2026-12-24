@@ -205,6 +205,10 @@ impl Tile for Particle {
         heat::step(n)
     }
 
+    fn temperature(self) -> Option<i16> {
+        Some(self.temperature)
+    }
+
     /// Air and fixed elements keep their own temperature.
     fn with_temperature(self, temperature: i16) -> Self {
         if self.element == Element::Empty || self.element.fixed() {

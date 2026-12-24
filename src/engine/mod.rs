@@ -80,6 +80,11 @@ pub trait Tile: Copy + Eq + Debug + Send + Sync + 'static {
         n.tile()
     }
 
+    /// This tile's temperature in °C, or None if tiles have no temperature.
+    fn temperature(self) -> Option<i16> {
+        None
+    }
+
     /// This tile set to temperature `t` in °C; tiles without temperature ignore it.
     fn with_temperature(self, _t: i16) -> Self {
         self
